@@ -1,0 +1,9 @@
+# Signing key: never commit it
+signing/
+*.jks
+*.keystore
+password.txt
+
+*.apk
+*.idsig
+javac.*.args

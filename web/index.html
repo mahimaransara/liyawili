@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+<meta charset="utf-8">
+<title>ලියවිලි</title>
+<meta name="claude:search" content="Sinhala documents app for phones, like a small CamScanner. Scan papers to a clean PDF, put both sides of an identity card on one A4 page at real size, and shrink a PDF under a size limit. Violet stamp-ink look with a drawn photocopy. Files stay in the browser.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#43298a">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar" hidden>
+  <button id="back" aria-label="ආපහු"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <h1 id="title"></h1>
+</header>
+
+<main>
+<section id="v-home">
+  <div class="hero">
+    <div>
+      <h1>ලියවිලි</h1>
+      <p>ඕන PDF එක ෆෝන් එකෙන්ම හදාගන්න.</p>
+    </div>
+    <svg class="art" viewBox="0 0 300 250" aria-hidden="true">
+      <path d="M70 34l170-14 22 230H88z" fill="#2c1766"/>
+      <path d="M58 26l172-12 18 236H74z" fill="#fff"/>
+      <g transform="rotate(-4 150 80)">
+        <rect x="92" y="40" width="120" height="76" rx="7" fill="#cfe3f5"/><path d="M92 52a7 7 0 017-12h106a7 7 0 017 7v8H92z" fill="#8fb8dd"/>
+        <rect x="101" y="63" width="29" height="38" rx="3" fill="#fff"/><circle cx="115.5" cy="77" r="7" fill="#7b5a45"/><path d="M103 101c0-17 25-17 25 0z" fill="#43298a"/>
+        <path d="M140 68h60M140 79h46M140 90h54" stroke="#43298a" stroke-width="4" stroke-linecap="round"/>
+        <rect x="95" y="136" width="120" height="76" rx="7" fill="#cfe3f5"/><path d="M106 150h52M106 161h72M106 172h40" stroke="#43298a" stroke-width="4" stroke-linecap="round"/>
+        <path d="M106 188h98v14h-98z" fill="#fff"/><path d="M110 191v8m5-8v8m4-8v8m7-8v8m4-8v8m6-8v8m3-8v8m8-8v8m4-8v8m5-8v8m8-8v8m4-8v8m6-8v8m5-8v8m7-8v8m5-8v8" stroke="#1d1233" stroke-width="2"/>
+      </g>
+      <g transform="translate(222 172) rotate(-14)" fill="none" stroke="#ff5a4a"><circle r="38" stroke-width="5"/><circle r="29" stroke-width="2"/><path d="M-15 1l10 11 20-23" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>
+    </svg>
+  </div>
+  <nav class="tools">
+    <a href="#scan"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/></svg><span><b>Scan කරන්න</b>ලියුම්, සහතික photo ගහලා පිරිසිදු PDF එකක්</span></a>
+    <a href="#nic"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM6 16c0-4 6-4 6 0M9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3M15 9h3M15 13h3"/></svg><span><b>NIC copy</b>දෙපැත්තම එක A4 පිටුවකට, ඇත්ත size එකට</span></a>
+    <a href="#pdf"><svg viewBox="0 0 24 24"><path d="M4 4l6 6M10 5v5H5M20 20l-6-6M14 19v-5h5M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5"/></svg><span><b>PDF size අඩු කරන්න</b>500 KB, 1 MB, 2 MB limit එකකට අඩුවෙන්</span></a>
+  </nav>
+  <p class="note">ඔයාගේ files මේ ෆෝන් එකෙන් පිටට යන්නේ නෑ. ඇප් එක වැහුවම ඒවා මැකෙනවා, ඒ නිසා PDF එක save කරගන්න.</p>
+</section>
+
+<section id="v-scan" hidden>
+  <div id="scanEmpty" class="empty">
+    <p>කොළය තද පාට මේසයක් උඩ තියලා, කොන් හතරම පේන්න photo එක ගන්න.</p>
+    <button class="main" id="scanAdd">Photo එකක් දාන්න</button>
+  </div>
+  <div id="scanPages" hidden>
+    <div class="sheet"><img id="pageImg" alt="තෝරපු පිටුව"></div>
+    <div class="seg" id="scanFilter" role="group" aria-label="පෙනුම"></div>
+    <div class="row">
+      <button id="pTurn">කරකවන්න</button><button id="pCrop">කොන් හදන්න</button><button id="pDel">මකන්න</button>
+    </div>
+    <div class="strip" id="strip"></div>
+    <button class="main" id="scanDone">PDF එක හදන්න</button>
+  </div>
+</section>
+
+<section id="v-nic" hidden>
+  <div class="slots">
+    <div class="slot"><button id="slot0" class="card"></button><button id="turn0" hidden>කරකවන්න</button></div>
+    <div class="slot"><button id="slot1" class="card"></button><button id="turn1" hidden>කරකවන්න</button></div>
+  </div>
+  <div class="seg" id="nicSize" role="group" aria-label="කාඩ් එකේ size එක"></div>
+  <div id="nicCustom" class="fields" hidden>
+    <label for="mmW">දිග (mm)<input id="mmW" type="number" inputmode="decimal" min="30" max="180"></label>
+    <label for="mmH">උස (mm)<input id="mmH" type="number" inputmode="decimal" min="20" max="120"></label>
+    <p>කාඩ් එක rulerකින් මැනලා දාන්න.</p>
+  </div>
+  <div class="seg" id="nicFilter" role="group" aria-label="පෙනුම"></div>
+  <button class="main" id="nicDone">PDF එක හදන්න</button>
+</section>
+
+<section id="v-pdf" hidden>
+  <button class="pick" id="pdfPick"><b>PDF එකක් තෝරන්න</b><span></span></button>
+  <h2>කීයකට අඩු වෙන්න ඕනද?</h2>
+  <div class="seg" id="target" role="group" aria-label="උපරිම size එක"></div>
+  <div id="kbBox" class="fields" hidden><label for="kb">උපරිම size එක (KB)<input id="kb" type="number" inputmode="numeric" min="50" max="50000"></label></div>
+  <button class="main" id="pdfDone">Size එක අඩු කරන්න</button>
+  <p class="note">පිටු photo විදිහට හැරෙනවා. ඒ නිසා අලුත් PDF එකේ අකුරු copy කරන්න හෝ links ඔබන්න බෑ.</p>
+</section>
+
+<section id="v-crop" hidden>
+  <div id="cropBox">
+    <img id="cropImg" alt="ගත්තු photo එක">
+    <svg id="cropLine" preserveAspectRatio="none" viewBox="0 0 100 100" aria-hidden="true"><path id="cropDim" fill-rule="evenodd"/><path id="cropEdge"/></svg>
+    <button class="h" aria-label="වම් උඩ කොන"></button><button class="h" aria-label="දකුණු උඩ කොන"></button><button class="h" aria-label="දකුණු යට කොන"></button><button class="h" aria-label="වම් යට කොන"></button>
+    <div id="loupe" hidden></div>
+  </div>
+  <p id="cropHint"></p>
+  <div class="row"><button id="cropAll">Photo එකම ගන්න</button><button class="main" id="cropOk">හරි, ඊළඟට</button></div>
+</section>
+
+<section id="v-done" hidden>
+  <div class="sheet"><canvas id="donePrev" role="img" aria-label="PDF එකේ පළවෙනි පිටුව"></canvas></div>
+  <p id="doneSize"></p>
+  <p id="doneMsg"></p>
+  <div class="fields"><label for="fname">File එකේ නම<input id="fname" type="text" autocomplete="off" maxlength="80"></label></div>
+  <button class="main" id="share" hidden>WhatsApp, Email එකට යවන්න</button>
+  <button class="main" id="save">ෆෝන් එකට save කරන්න</button>
+  <button id="less" hidden>Size එක තව අඩු කරන්න</button>
+  <p class="note" id="frameNote" hidden>මේ test link එකේ කෙලින්ම share කරන්න බෑ. Save කරලා WhatsApp එකෙන් යවන්න.</p>
+</section>
+</main>
+
+<dialog id="src">
+  <h2 id="srcTitle">Photo එකක් දාන්න</h2>
+  <button class="main" id="srcCam">කැමරාවෙන් ගන්න</button>
+  <button id="srcGal">Gallery එකෙන් තෝරන්න</button>
+  <button id="srcNo" class="plain">එපා</button>
+</dialog>
+<input id="inCam" type="file" accept="image/*" capture="environment" hidden>
+<input id="inGal" type="file" accept="image/*" hidden>
+<input id="inPdf" type="file" accept="application/pdf,.pdf" hidden>
+<div id="busy" role="status" hidden><div><i></i><p id="busyText"></p><button id="stop" hidden>නවත්වන්න</button></div></div>
+<div id="toast" role="alert" hidden></div>
+<script src="pdf.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
