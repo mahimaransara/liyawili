@@ -1,34 +1,38 @@
 # ලියවිලි (Liyawili)
 
-A Sinhala documents app for Android. It does on a budget phone what people in Sri Lanka usually pay a communication shop for: scan papers to PDF, make an NIC copy, and get a PDF under an upload limit.
+A small documents app for Android, in Sinhala, Tamil and English. Keep your ID card, passport and licence encrypted on the phone, and print or send a copy at the right size when someone asks for one.
 
 <p>
-  <img src="docs/home.png" width="200" alt="Home screen with three tools">
-  <img src="docs/crop.png" width="200" alt="Corners of a certificate found automatically">
-  <img src="docs/pages.png" width="200" alt="Straightened and cleaned page">
-  <img src="docs/nic.png" width="200" alt="Both sides of a sample card">
+  <img src="docs/home.png" width="200" alt="Home screen with saved documents as coloured cards">
+  <img src="docs/doc.png" width="200" alt="A saved sample card, both sides">
+  <img src="docs/export.png" width="200" alt="Choosing the size on A4">
+  <img src="docs/crop.png" width="200" alt="Corners of a card found automatically">
 </p>
 
-*The certificate and card in the pictures are made-up samples.*
+*The cards in the pictures are made-up samples.*
 
 ## What it does
 
-- **Scan:** finds the four corners, straightens the page, removes shadows, joins several pages into one A4 PDF.
-- **NIC copy:** both sides on one A4 page at real size (85.6 × 54 mm, or a size you type for the old card).
-- **PDF size:** brings a PDF under 500 KB, 1 MB, 2 MB or your own limit. Pages become pictures, so text in the result can't be selected.
-- **Save and share:** to Downloads, WhatsApp, email and other apps.
+- **My documents:** save photos of any document under your own name for it, with an optional expiry date. Encrypted, with an optional password.
+- **Quick copy:** take a photo and print or send it right away. The app then asks whether to save it.
+- **Size on A4:** real size, quarter, half, full page or your own width, up to 12 copies.
+- **Print, PDF, Word or photo.** Words such as "For the bank only" can be written across a copy.
+- **Scan papers:** finds the corners, straightens the page, removes shadows, joins pages.
+- **Smaller PDF:** under 500 KB, 1 MB, 2 MB or your own limit. Pages become pictures, so text can't be selected.
+- **Backup:** one encrypted file, restored with its password.
 
-## Private and light
+## Privacy and encryption
 
-- The Android app asks for **no permissions, not even internet**, so it cannot send your documents anywhere itself.
-- Documents are not kept: photos and PDFs live in memory or a temporary folder that is emptied when the app starts again.
-- The APK is about 0.5 MB. No ads, no tracking, no login, no server.
+- The Android app asks for **no permissions, not even internet**. No server, ads, tracking or login.
+- Saved documents are encrypted with AES-256-GCM under one random key.
+- **With a password,** that key is stored only wrapped by a key made from the password (PBKDF2-SHA256, 600,000 rounds). A forgotten password can't be recovered.
+- **Without a password,** the key sits in the app's private storage, so the phone's own lock is the protection.
+- Exported files are ordinary, unencrypted files. Photos of an unfinished draft wait unencrypted in the app's private temporary folder and are deleted when it is done.
+- The code has not had an outside security review.
 
 ## Status
 
-Version 1.0, early. The screens and PDF tools were tested in desktop Chrome with sample pictures. Testing on real phones is in progress, so please [open an issue](../../issues) with your phone model if something breaks. **Never attach a photo of a real NIC or certificate to an issue.**
-
-Next: saved documents behind a PIN, merging PDFs, application photos, a CV maker.
+Version 2.0, early. Tested in desktop Chrome with sample pictures and a stand-in for the Android part. Testing on real phones is in progress: [open an issue](../../issues) with your phone model if something breaks. The Tamil text needs a native reader. **Never attach a photo of a real document to an issue.**
 
 ## How it is built
 
@@ -38,10 +42,12 @@ Plain HTML, CSS and JavaScript with no framework and no build step, inside a sma
 |---|---|
 | `web/app.js` | Screens and flow |
 | `web/worker.js` | Corner finding, perspective correction and shadow removal, off the main thread |
-| `web/pdf.js` | A small PDF writer for JPEG pages |
+| `web/vault.js` | Encryption, saved documents, backup |
+| `web/files.js` | PDF, Word and ZIP writers, A4 layout |
+| `web/i18n.js` | All texts in three languages |
 | `web/vendor/` | [pdf.js](https://github.com/mozilla/pdf.js) 3.11.174, loaded only to shrink a PDF |
 | `web/sw.js` | Offline use when hosted as a website |
-| `android/` | Android shell: camera, saving, sharing |
+| `android/` | Android shell: camera, files, printing, sharing |
 
 ### Run it in a browser
 
@@ -67,14 +73,14 @@ keytool -genkeypair -keystore ~/keys/release.jks -storetype PKCS12 -alias liyawi
 
 export ANDROID_JAR=$PWD/android.jar R8_JAR=$PWD/r8.jar
 export KEYSTORE=~/keys/release.jks KEYPASS_FILE=~/keys/password.txt
-android/build.sh web 1 1.0 liyawili.apk
+android/build.sh web 2 2.0 liyawili.apk
 ```
 
-Raise the version code (`1`) with every release.
+Raise the version code (`2`) with every release.
 
 ## සිංහලෙන්
 
-ලියුම්, සහතික scan කරන්න, NIC එකේ දෙපැත්තම එක A4 පිටුවකට ගන්න, PDF එකක size එක අඩු කරන්න පුළුවන් නොමිලේ දෙන ඇප් එකක්. Internet ඕන නෑ, ඔයාගේ files ෆෝන් එකෙන් පිටට යන්නේ ඔයා share කළොත් විතරයි.
+NIC, passport, licence වගේ ලියවිලි ෆෝන් එකේම encrypt කරලා තියාගෙන, ඕන වෙලාවක හරි size එකට print කරන්න, PDF, Word හෝ photo එකක් විදිහට යවන්න පුළුවන් නොමිලේ දෙන ඇප් එකක්. Internet ඕන නෑ.
 
 ## License
 

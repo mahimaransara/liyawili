@@ -12,7 +12,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.util.List;
 
-/** Lends one temporary file at a time to the camera app or to the app the person shares with. */
+/** Lends temporary files to the camera app or to the app the person shares with. */
 public class Files extends ContentProvider {
     static final String CAMERA = "camera", SHARE = "share";
 
@@ -43,7 +43,9 @@ public class Files extends ContentProvider {
     }
 
     @Override public String getType(Uri uri) {
-        return uri.getPath() != null && uri.getPath().endsWith(".pdf") ? "application/pdf" : "image/jpeg";
+        String p = String.valueOf(uri.getPath());
+        return p.endsWith(".pdf") ? "application/pdf"
+            : p.endsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "image/jpeg";
     }
 
     @Override public Cursor query(Uri uri, String[] columns, String where, String[] args, String order) {
