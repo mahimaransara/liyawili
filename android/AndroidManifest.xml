@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No permissions at all: without INTERNET, Android itself stops the app from sending anything out. -->
+<!-- The camera is the only permission. Without INTERNET, Android itself stops the app from sending anything out. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.liyawili">
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <application android:label="@string/app_name" android:icon="@mipmap/icon" android:theme="@style/App"
         android:allowBackup="false" android:enableOnBackInvokedCallback="true" android:supportsRtl="false">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"

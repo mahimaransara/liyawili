@@ -1,11 +1,14 @@
 package app.liyawili;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +27,7 @@ import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -59,6 +63,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> chooser;
     private String photo;          // name of the photo the camera app is writing now, or "context" while another app is picking
     private volatile String recovered = "";
+    private Runnable withCamera, withoutCamera;     // waiting for the person's answer about the camera
+    private volatile int paperW = 210, paperH = 297; // mm
     private final List<Out> outbox = new ArrayList<>();
 
     /** A finished file on its way out of the app. */
@@ -162,6 +168,21 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** Runs yes once the camera is allowed, or no if the person refuses. */
+    private void askCamera(Runnable yes, Runnable no) {
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) { yes.run(); return; }
+        if (withoutCamera != null) withoutCamera.run();
+        withCamera = yes;
+        withoutCamera = no;
+        requestPermissions(new String[] {Manifest.permission.CAMERA}, CAMERA);
+    }
+
+    @Override public void onRequestPermissionsResult(int request, String[] names, int[] answers) {
+        Runnable next = answers.length > 0 && answers[0] == PackageManager.PERMISSION_GRANTED ? withCamera : withoutCamera;
+        withCamera = withoutCamera = null;
+        if (next != null) next.run();
+    }
+
     /** Serves the files in assets/www; everything else is refused. */
     private class Pages extends WebViewClient {
         @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
@@ -176,7 +197,13 @@ public class MainActivity extends Activity {
             return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found", new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
         }
 
-        @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !HOST.equals(r.getUrl().getHost()); }
+        @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+            Uri u = r.getUrl();
+            if (HOST.equals(u.getHost())) return false;
+            // The app has no internet access itself: its one link, to its page on GitHub, opens in the browser.
+            if ("https".equals(u.getScheme()) && "github.com".equals(u.getHost())) try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { tell("nNoApp", ""); }
+            return true;
+        }
 
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
             recreate();
@@ -206,33 +233,46 @@ public class MainActivity extends Activity {
     }
 
     private class Chooser extends WebChromeClient {
+        /** The page's own camera screen. Only the picture is ever given, never the microphone. */
+        @Override public void onPermissionRequest(PermissionRequest r) {
+            String[] want = r.getResources();
+            if (!HOST.equals(r.getOrigin().getHost()) || want.length != 1 || !want[0].equals(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) { r.deny(); return; }
+            askCamera(() -> r.grant(want), r::deny);
+        }
+
         @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> done, FileChooserParams p) {
             answer(null);
             chooser = done;
             String[] accept = p.getAcceptTypes();
             String want = accept != null && accept.length > 0 ? accept[0] : "";
             String type = want.contains("pdf") ? "application/pdf" : want.contains("image") ? "image/*" : "*/*";
-            try {
-                if (p.isCaptureEnabled()) {
-                    new File(getCacheDir(), Files.CAMERA).mkdirs();
-                    photo = "photo" + System.currentTimeMillis();
-                    Uri to = Files.uri(Files.CAMERA, photo);
-                    Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, to);
-                    i.setClipData(ClipData.newRawUri("", to));
-                    i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                    startActivityForResult(i, CAMERA);
-                } else {
-                    photo = "context";          // no new photo, but the unfinished draft must survive a restart
-                    Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type);
-                    i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
-                    startActivityForResult(i, PICK);
-                }
-            } catch (ActivityNotFoundException | SecurityException e) {
-                photo = null;
-                answer(null);
-                tell("nNoApp", "");
-            }
+            // Android wants the camera permission for the camera app too, because the manifest names it.
+            if (p.isCaptureEnabled()) { askCamera(MainActivity.this::openCameraApp, () -> { answer(null); tell("eCam", ""); }); return true; }
+            photo = "context";          // no new photo, but the unfinished draft must survive a restart
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type);
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
+            open(i, PICK);
             return true;
+        }
+    }
+
+    private void openCameraApp() {
+        new File(getCacheDir(), Files.CAMERA).mkdirs();
+        photo = "photo" + System.currentTimeMillis();
+        Uri to = Files.uri(Files.CAMERA, photo);
+        Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, to);
+        i.setClipData(ClipData.newRawUri("", to));
+        i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        open(i, CAMERA);
+    }
+
+    private void open(Intent i, int request) {
+        try {
+            startActivityForResult(i, request);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            photo = null;
+            answer(null);
+            tell("nNoApp", "");
         }
     }
 
@@ -303,13 +343,14 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean chunk(String base64) {
             try (FileOutputStream out = new FileOutputStream(incoming(), true)) {
                 out.write(Base64.decode(base64, Base64.DEFAULT));
-                out.getFD().sync();
                 return true;
             } catch (IOException | IllegalArgumentException e) { return false; }
         }
 
         private boolean place(File to) {
             to.getParentFile().mkdirs();
+            // Safely on the disk before it takes the old file's place.
+            try (FileOutputStream f = new FileOutputStream(incoming(), true)) { f.getFD().sync(); } catch (IOException e) { return false; }
             return incoming().renameTo(to);      // replaces the old file in one step, so it is never half written
         }
 
@@ -318,8 +359,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void drop(String id) { try { vault(id).delete(); } catch (IOException e) { /* not a name of ours */ } }
 
         @JavascriptInterface public boolean temp(String name) { try { return place(MainActivity.this.temp(name)); } catch (IOException e) { return false; } }
+        @JavascriptInterface public boolean hasTemp(String name) { try { return MainActivity.this.temp(name).length() > 0; } catch (IOException e) { return false; } }
         @JavascriptInterface public void clearTemp() { Files.freshDir(MainActivity.this, Files.CAMERA); }
         @JavascriptInterface public String recovered() { String r = recovered; recovered = ""; return r; }
+
+        @JavascriptInterface public boolean night() { return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES; }
+        /** The paper to offer first when printing, upright, in mm. */
+        @JavascriptInterface public void paper(int w, int h) { paperW = w; paperH = h; }
 
         /** Keeps documents out of screenshots and the recent-apps list. */
         @JavascriptInterface public void secure(boolean on) {
@@ -371,7 +417,19 @@ public class MainActivity extends Activity {
                     done.onWriteFinished(new PageRange[] {PageRange.ALL_PAGES});
                 } catch (IOException e) { done.onWriteFailed(null); }
             }
-        }, new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+        }, new PrintAttributes.Builder().setMediaSize(paperSize()).build());
+    }
+
+    private PrintAttributes.MediaSize paperSize() {
+        switch (paperW + "x" + paperH) {
+            case "210x297": return PrintAttributes.MediaSize.ISO_A4;
+            case "148x210": return PrintAttributes.MediaSize.ISO_A5;
+            case "297x420": return PrintAttributes.MediaSize.ISO_A3;
+            case "176x250": return PrintAttributes.MediaSize.ISO_B5;
+            case "216x279": return PrintAttributes.MediaSize.NA_LETTER;
+            case "216x356": return PrintAttributes.MediaSize.NA_LEGAL;
+            default: return new PrintAttributes.MediaSize("liyawili_" + paperW + "x" + paperH, paperW + " x " + paperH + " mm", Math.round(paperW / 25.4f * 1000), Math.round(paperH / 25.4f * 1000));
+        }
     }
 
     /** Android 10 and later: photos go to Pictures, other files to Downloads. No permission is needed. */

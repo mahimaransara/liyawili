@@ -45,7 +45,7 @@ public class Files extends ContentProvider {
     @Override public String getType(Uri uri) {
         String p = String.valueOf(uri.getPath());
         return p.endsWith(".pdf") ? "application/pdf"
-            : p.endsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "image/jpeg";
+            : p.endsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : p.endsWith(".txt") ? "text/plain" : "image/jpeg";
     }
 
     @Override public Cursor query(Uri uri, String[] columns, String where, String[] args, String order) {

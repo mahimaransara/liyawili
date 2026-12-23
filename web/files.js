@@ -71,10 +71,11 @@ function makeDocx(pages) {
   ], 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 }
 
-// Places pictures on A4 sheets. All numbers in mm, y from the top.
+// Places pictures on sheets of paper (A4 unless told otherwise). All numbers in mm, y from the top.
 // sides: [{w, h}] in any unit; size: real | quarter | half | full | own; real: [mm, mm] or null; own: width in mm.
-function layout(sides, { size, copies = 1, real, own }) {
-  const W = 210, H = 297, M = 10, G = 6, sheets = [];
+const margin = W => W < 180 ? 6 : 10;
+function layout(sides, { size, copies = 1, real, own, paper: [W, H] = [210, 297] }) {
+  const M = margin(W), G = 6, sheets = [];
   const put = (i, x, y, w, h) => sheets[sheets.length - 1].push({ side: i, x, y, w, h });
   if (size === 'quarter' || size === 'half' || size === 'full') {
     const cols = size === 'quarter' ? 2 : 1, rows = size === 'full' ? 1 : 2, m = size === 'full' ? 0 : 8;

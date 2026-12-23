@@ -6,7 +6,7 @@ const MM = 72 / 25.4;
 const framed = window.top !== window;
 const native = window.LiyawiliNative;          // set only inside the Android app
 const lite = native ? native.lite() : (navigator.deviceMemory || 8) <= 1;
-const MAX_IN = lite ? 2000 : 2600, MAX_OUT = lite ? 1700 : 2000, DPI = lite ? 150 : 200;
+const MAX_OUT = lite ? 1700 : 2000, CARD_OUT = lite ? 1300 : 1500, DPI = lite ? 150 : 200;
 if (lite) document.documentElement.classList.add('lite');
 const store = {
   get(k, d) { try { return localStorage.getItem('liyawili.' + k) ?? d; } catch { return d; } },
@@ -23,7 +23,12 @@ const KINDS = {
   paper: { sides: [], size: 'full', look: 'clean' },
   other: { sides: [], size: 'half' }
 };
-const CARDS = ['nic', 'licence', 'card'];
+const CARDS = ['nic', 'licence', 'card'], LIVE = [...CARDS, 'passport'];
+// A card fills most of a photo, so it needs fewer pixels of it than a full page does.
+const maxIn = kind => CARDS.includes(kind) ? (lite ? 1600 : 2000) : (lite ? 2000 : 2600);
+const ratioOf = kind => LIVE.includes(kind) ? (KINDS[kind].real ? KINDS[kind].real[0] / KINDS[kind].real[1] : 1.585) : 0;
+// Width and height in mm, upright.
+const PAPERS = { a4: [210, 297], a5: [148, 210], a3: [297, 420], b5: [176, 250], letter: [216, 279], legal: [216, 356], f4: [210, 330] };
 const ICON = {
   nic: 'M3 5h18v14H3zM6 16c0-4 6-4 6 0M9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3M15 9h3M15 13h3',
   licence: 'M4 14l2-6h12l2 6v4H4zM4 14h16M7 18v2M17 18v2',
@@ -35,12 +40,12 @@ const icon = k => { const s = document.createElementNS('http://www.w3.org/2000/s
 
 // ---------- State ----------
 let draft = null;      // photos being worked on: {kind, keep, doc, sides, at, asked}
-let crop = null, viewing = null, out = null, pdfFile = null, pdfOut = null, cancelled = false;
+let crop = null, viewing = null, out = null, pdfFile = null, pdfOut = null, cancelled = false, cam = null;
 let target = store.get('target', '2000');
 
 // ---------- Messages ----------
 let toastTimer;
-function toast(text) { $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, Math.max(2500, text.length * 90)); }
+function toast(text) { ($('dlg').open ? $('dlg') : document.body).append($('toast')); $('toast').textContent = text; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, Math.max(2500, text.length * 90)); }
 $('toast').onclick = () => { $('toast').hidden = true; };
 function stamp() { const s = $('stamp'); s.hidden = true; if (lite) return; void s.offsetWidth; s.hidden = false; setTimeout(() => s.hidden = true, 900); }
 const fail = say => Object.assign(new Error(say), { say });
@@ -58,7 +63,7 @@ function dialog(...kids) {
   return new Promise(ok => {
     const d = $('dlg'); d.returnValue = '';
     $('dlgForm').replaceChildren(...kids);
-    d.onclose = () => ok(d.returnValue || null);
+    d.onclose = () => { document.body.append($('toast')); ok(d.returnValue || null); };
     d.showModal();
   });
 }
@@ -70,16 +75,17 @@ $('dlgForm').onsubmit = e => { e.preventDefault(); $('dlg').close(e.submitter ? 
 const confirm2 = (text, yes) => dialog(say('p', text), btn(yes, 'yes', 'bad'), cancelBtn()).then(v => v === 'yes');
 
 // ---------- Screens ----------
-const titles = { edit: 'edit', crop: 'corners', doc: 'mine', export: 'goExport', pdf: 'shrink', settings: 'settings' };
-const has = { edit: () => draft && draft.sides.length, crop: () => crop, doc: () => viewing, export: () => out };
+const titles = { privacy: 'privacy', edit: 'edit', crop: 'corners', doc: 'mine', export: 'goExport', pdf: 'shrink', settings: 'settings' };
+const has = { cam: () => cam, edit: () => draft && draft.sides.length, crop: () => crop, doc: () => viewing, export: () => out };
 let screen = '';
 function show(v) {
   if (has[v] && !has[v]()) v = 'home';
   if (v === screen) return draw[v] && draw[v]();
   if (screen === 'crop') endCrop();
+  if (screen === 'cam') stopCam();
   screen = v;
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== 'v-' + v;
-  $('bar').hidden = v === 'home' || v === 'intro';
+  $('bar').hidden = v === 'home' || v === 'intro' || v === 'cam';
   $('title').textContent = v === 'doc' ? viewing.doc.name : titles[v] ? t(titles[v]) : '';
   if (draw[v]) draw[v]();
   scrollTo(0, 0);
@@ -93,6 +99,8 @@ function goBack() {
   if ($('dlg').open) { $('dlg').close(''); return true; }
   if (screen === 'home' || screen === 'intro' || !screen) return false;
   if (screen === 'crop') { const to = crop.from; show(to); }
+  else if (screen === 'cam') { if (draft.sides.length) show('edit'); else { endDraft(); show('home'); } }
+  else if (screen === 'privacy') show('settings');
   else if (screen === 'edit') leaveDraft();
   else if (screen === 'export') { const to = out.from; out = null; show(to); }
   else { if (screen === 'doc') closeDoc(); show('home'); }
@@ -107,7 +115,7 @@ async function leaveDraft() {
   if (doc && !Vault.locked) openDoc(doc); else show('home');
 }
 function endDraft() {
-  if (draft) draft.sides.forEach(forget);
+  if (draft) draft.sides.forEach(p => { forget(p); dropView(p); });
   draft = null; if (native) native.clearTemp();
 }
 function segment(id, options, value, pick) {
@@ -121,7 +129,7 @@ function segment(id, options, value, pick) {
 // ---------- Pictures ----------
 let worker = null, idle, jobId = 0;
 const waiting = new Map();
-const settle = (id, f) => { const w = waiting.get(id); waiting.delete(id); if (w) f(w); if (!waiting.size) idle = setTimeout(() => { worker.terminate(); worker = null; }, 15000); };
+const settle = (id, f) => { const w = waiting.get(id); waiting.delete(id); if (w) f(w); if (!waiting.size) idle = setTimeout(() => { worker.terminate(); worker = null; }, 20000); };
 function run(m) {
   clearTimeout(idle);
   if (!worker) {                                  // started when needed, stopped when idle, to give memory back
@@ -129,7 +137,7 @@ function run(m) {
     worker.onmessage = ({ data }) => settle(data.id, w => data.error ? w.no(new Error(data.error)) : w.ok(data));
     worker.onerror = e => { for (const id of [...waiting.keys()]) settle(id, w => w.no(new Error(e.message))); };
   }
-  return new Promise((ok, no) => { m.id = ++jobId; waiting.set(m.id, { ok, no }); worker.postMessage(m, [m.buf]); });
+  return new Promise((ok, no) => { m.id = ++jobId; waiting.set(m.id, { ok, no }); worker.postMessage(m, m.buf ? [m.buf] : []); });
 }
 function canvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 const free = c => { c.width = c.height = 0; };    // hands the memory back at once
@@ -155,18 +163,24 @@ function smaller(c, max) {
   return o;
 }
 const smallJpeg = async (c, max, q) => { const o = smaller(c, max), b = await jpeg(o, q); free(o); return b; };
-async function load(file, kind) {
-  let quad;
-  const p = await decode(file, MAX_IN, async c => {
-    const d = smaller(c, 260), px = d.getContext('2d').getImageData(0, 0, d.width, d.height), w = d.width, h = d.height;
-    free(d);
-    ({ quad } = await run({ job: 'detect', buf: px.data.buffer, w, h }));
-    return { src: await jpeg(c, .92), view: await smallJpeg(c, 1300, .8), w: c.width, h: c.height, turn: 0 };
-  });
+let keys = 0;
+/** Looks at a photo on canvas c. The worker keeps the pixels, so straightening it needs no second decode. */
+async function look(c, x, kind) {
+  const p = { w: c.width, h: c.height, turn: 0, key: ++keys, view: smaller(c, 1000) };
+  const { quad, sure } = await run({ job: 'find', key: p.key, ratio: ratioOf(kind), buf: x.getImageData(0, 0, p.w, p.h).data.buffer, w: p.w, h: p.h });
   p.found = !!quad;
   // Nothing found: a card starts from a card-shaped box, a page from nearly the whole photo.
   const m = .08, y = CARDS.includes(kind) ? Math.max(.05, (1 - (1 - 2 * m) * p.w / p.h / 1.585) / 2) : .06;
   p.quad = quad || [{ x: m, y }, { x: 1 - m, y }, { x: 1 - m, y: 1 - y }, { x: m, y: 1 - y }];
+  // Sure only if the shape is right too. Then the corner screen is skipped.
+  const [w, h] = shape(p, p.quad), r = Math.max(w, h) / Math.min(w, h), want = ratioOf(kind) || (kind === 'paper' ? 1.414 : 0);
+  p.sure = sure && !!want && Math.abs(r / want - 1) < (kind === 'paper' ? .2 : .13);
+  return p;
+}
+async function load(file, kind) {
+  const p = await decode(file, maxIn(kind), (c, x) => look(c, x, kind));
+  p.src = file;
+  if (native && /^photo\d+$/.test(file.name) && native.hasTemp(file.name)) p.tmp = file.name;     // already in the temporary folder
   return p;
 }
 const side = (p, a, b) => Math.hypot((a.x - b.x) * p.w, (a.y - b.y) * p.h);
@@ -176,18 +190,23 @@ async function render(p, filter, kind) {
   let [w, h] = shape(p, q);
   // Snap to the known shape only when the photo is close to it, so an old card is not stretched.
   const real = KINDS[kind].real || (kind === 'paper' ? [297, 210] : null), r = Math.max(w, h) / Math.min(w, h), R = real && real[0] / real[1];
-  if (real && Math.abs(r / R - 1) < .12) { if (w > h) h = w / R; else w = h / R; }
-  const small = CARDS.includes(kind), k = Math.min(1, (small ? 1200 : MAX_OUT) / Math.max(w, h));
+  const fits = real && Math.abs(r / R - 1) < .12;
+  if (fits) { if (w > h) h = w / R; else w = h / R; }
+  const small = CARDS.includes(kind), k = Math.min(1, (small ? CARD_OUT : MAX_OUT) / Math.max(w, h));
   w = Math.max(8, Math.round(w * k)); h = Math.max(8, Math.round(h * k));
-  const { buf } = await decode(p.src, MAX_IN, (c, x) => run({ job: 'warp', buf: x.getImageData(0, 0, c.width, c.height).data.buffer, w: c.width, h: c.height,
-    quad: q.map(a => ({ x: a.x * c.width, y: a.y * c.height })), ow: w, oh: h, filter }));
+  p.key = p.key || ++keys;
+  const job = () => ({ job: 'warp', key: p.key, quad: q, ow: w, oh: h, filter, round: fits && real === ID1 && filter !== 'original' });
+  let r1 = await run(job());
+  if (r1.gone) r1 = await decode(p.src, maxIn(kind), (c, x) => run({ ...job(), buf: x.getImageData(0, 0, c.width, c.height).data.buffer, w: c.width, h: c.height }));
+  p.sharp = r1.sharp;
   const c = canvas(w, h);
-  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(buf), w, h), 0, 0);
+  c.getContext('2d', { willReadFrequently: true }).putImageData(new ImageData(new Uint8ClampedArray(r1.buf), w, h), 0, 0);
   const o = await jpeg(c, small ? .88 : .8), th = await smallJpeg(c, 200, .7);
   free(c); forget(p);
   Object.assign(p, { filter, out: o, url: URL.createObjectURL(o), thumb: URL.createObjectURL(th), ow: w, oh: h, id: null });
 }
 const forget = p => { for (const u of [p.url, p.thumb]) if (u) URL.revokeObjectURL(u); };
+const dropView = p => { if (p.view) free(p.view); p.view = null; };
 const bytes = async b => new Uint8Array(await b.arrayBuffer());
 
 // ---------- Taking photos ----------
@@ -213,39 +232,132 @@ async function begin(kind, keep) {
 async function addSide() {
   const names = KINDS[draft.kind].sides, n = draft.sides.length;
   onPhotos = addPhotos;
+  if (liveOk && LIVE.includes(draft.kind) && await openCam()) return 'live';
+  if (!draft) return null;
   const a = await askPhoto(n < names.length ? t(names[n]) : t('page', n + 1), n >= names.length, n > 0 && n < names.length);
   if (a === 'skip') show('edit');
   return a;
 }
+/** Straightens a photo and adds it to the draft. */
+const put = (d, p) => busy(t('wMake'), async () => {
+  const [w, h] = shape(p, p.quad);
+  if (CARDS.includes(d.kind) && h > w) p.turn = 1;        // cards are laid sideways
+  await render(p, d.sides.length ? d.sides[d.sides.length - 1].filter : KINDS[d.kind].look || (LIVE.includes(d.kind) ? 'clear' : 'original'), d.kind);
+  if (draft !== d) { forget(p); return false; }
+  dropView(p);
+  d.sides.push(p); d.at = d.sides.length - 1; d.changed = true;
+  stash();
+  if (p.sharp < BLURRED) toast(t('blurred'));
+  return true;
+});
+const BLURRED = .32;
+const wantsMore = d => d.sides.length < KINDS[d.kind].sides.length;
 async function addPhotos(files) {
   const left = files.slice(), d = draft;
   const next = async () => {
     const p = await busy(t('wLook'), () => load(left.shift(), d.kind));
     if (!p) return show(d.sides.length ? 'edit' : 'home');
-    startCrop(p, async () => {
-      const ok = await busy(t('wMake'), async () => {
-        const [w, h] = shape(p, p.quad);
-        if (CARDS.includes(d.kind) && h > w) p.turn = 1;        // cards are laid sideways
-        await render(p, d.sides.length ? d.sides[d.sides.length - 1].filter : KINDS[d.kind].look || 'original', d.kind);
-        d.sides.push(p); d.at = d.sides.length - 1; d.changed = true;
-        await stash();
-        return true;
-      });
-      if (!ok) return;
+    const go = async () => {
+      if (!(await put(d, p))) return;
       if (left.length) return next();
       show('edit');
-      if (d.sides.length < KINDS[d.kind].sides.length) addSide();
-    }, d.sides.length ? 'edit' : 'home');
+      if (wantsMore(d)) addSide();
+    };
+    if (p.sure) go(); else startCrop(p, go, d.sides.length ? 'edit' : 'home');
   };
   next();
 }
-// Android may close the app while the camera is open, when memory is short. The photos so far wait in the
-// app's temporary folder, and recover() picks them up. Pictures already in the vault are not written there.
+
+// ---------- The app's own camera, for cards ----------
+// Shows a frame the shape of the card, finds the card's edges in it, and takes the photo once it lies still.
+let liveOk = !framed && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+async function openCam() {
+  const d = draft, v = $('video');
+  const ok = await busy(t('wCam'), async () => {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: lite ? 1920 : 2560 }, height: { ideal: lite ? 1080 : 1440 } } }); }
+    catch (e) { liveOk = false; return false; }          // no camera, or not allowed: the other ways stay
+    v.srcObject = stream;
+    try { await v.play(); } catch (e) { stream.getTracks().forEach(k => k.stop()); liveOk = false; return false; }
+    if (draft !== d) { stream.getTracks().forEach(k => k.stop()); return false; }
+    cam = { stream, d, since: Date.now(), still: 0, away: 0, armed: !d.sides.length, last: null };
+    const track = stream.getVideoTracks()[0], can = track.getCapabilities ? track.getCapabilities() : {};
+    $('camLight').hidden = !can.torch; $('camLight').onclick = () => { cam.light = !cam.light; track.applyConstraints({ advanced: [{ torch: cam.light }] }).catch(() => {}); };
+    return true;
+  });
+  if (!ok) return false;
+  show('cam'); watch(cam);
+  return true;
+}
+function stopCam() {
+  if (!cam) return;
+  clearTimeout(cam.timer); cam.stream.getTracks().forEach(k => k.stop());
+  $('video').srcObject = null; cam = null;
+}
+/** The frame to lay the card in, as parts of the picture. */
+function guide(kind) {
+  const v = $('video'), W = v.videoWidth || 3, H = v.videoHeight || 4, r = ratioOf(kind), w = Math.min(.9, .8 * H * r / W), h = w * W / r / H, x = (1 - w) / 2, y = (1 - h) / 2;
+  return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+}
+const outline = q => 'M' + q.map(k => `${k.x * 100} ${k.y * 100}`).join('L') + 'Z';
+function drawCam() {
+  const names = KINDS[cam.d.kind].sides, n = cam.d.sides.length;
+  $('camTitle').textContent = n < names.length ? t(names[n]) : t('page', n + 1);
+  $('camSkip').hidden = !(n > 0 && n < names.length);
+  $('camDim').setAttribute('d', 'M0 0H100V100H0Z' + outline(guide(cam.d.kind))); camState(false);
+}
+function camState(found) { $('camEdge').classList.toggle('found', found); $('camHint').textContent = t(found ? 'camStill' : 'camFit'); }
+async function watch(c) {
+  if (cam !== c) return;
+  const v = $('video'), again = () => { if (cam === c) c.timer = setTimeout(watch, lite ? 260 : 130, c); };
+  if (c.busy || document.hidden || $('dlg').open || !v.videoWidth) return again();
+  const g = guide(c.d.kind), s = canvas(220, Math.round(220 * v.videoHeight / v.videoWidth)), x = s.getContext('2d', { willReadFrequently: true });
+  x.drawImage(v, 0, 0, s.width, s.height);
+  const r = await run({ job: 'live', buf: x.getImageData(0, 0, s.width, s.height).data.buffer, w: s.width, h: s.height, guide: g }).catch(() => null);
+  free(s);
+  if (cam !== c || c.busy) return;
+  const found = !!r && r.seen > .65;
+  $('camEdge').setAttribute('d', outline(found ? r.quad : g)); camState(found);
+  c.still = found && c.last && r.quad.every((k, i) => Math.hypot(k.x - c.last[i].x, k.y - c.last[i].y) < .02) ? c.still + 1 : 0;
+  c.last = found ? r.quad : null;
+  c.away = found ? 0 : c.away + 1;
+  if (c.away > 2) c.armed = true;                       // the card has been turned over
+  // Never by itself in the first second (the camera is still focusing), nor of the same side twice.
+  if (c.armed && c.still >= (lite ? 3 : 5) && Date.now() - c.since > 1000) return snapNow();
+  again();
+}
+async function snapNow() {
+  const c = cam, v = $('video');
+  if (!c || c.busy || !v.videoWidth) return;
+  c.busy = true;
+  const p = await busy(t('wLook'), async () => {
+    const f = canvas(v.videoWidth, v.videoHeight), x = f.getContext('2d', { willReadFrequently: true });
+    x.drawImage(v, 0, 0);
+    const [q, src] = await Promise.all([look(f, x, c.d.kind), jpeg(f, .92)]);
+    free(f); q.src = src;
+    if (!q.sure && !q.found) { q.quad = c.last || guide(c.d.kind); q.found = !!c.last; }
+    return q;
+  });
+  if (cam !== c) return;
+  if (!p) { c.busy = false; return watch(c); }
+  const go = async () => { const ok = await put(c.d, p); if (ok) { if (wantsMore(c.d)) { if (cam === c) { Object.assign(c, { busy: false, armed: false, still: 0, away: 0, last: null }); drawCam(); watch(c); } else addSide(); } else show('edit'); } else if (cam === c) { c.busy = false; watch(c); } };
+  if (p.sure) go(); else startCrop(p, go, c.d.sides.length ? 'edit' : 'home');
+}
+$('camShot').onclick = snapNow;
+$('camSkip').onclick = () => show('edit');
+$('camClose').onclick = goBack;
+$('camGal').onclick = () => { $('inGal').multiple = false; $('inGal').click(); };
+$('camOther').onclick = () => $('inCam').click();
+
+// Android may close the app while another camera or gallery app is open, when memory is short. The photos so far
+// wait in the app's temporary folder, and recover() picks them up. Pictures already in the vault are not written there.
 async function stash() {
   if (!native || !draft) return;
-  for (const p of draft.sides) if (!p.tmp && p.fresh !== false) { const n = 'side' + Date.now() + draft.sides.indexOf(p); await sendBytes(p.src); if (native.temp(n)) p.tmp = n; }
-  await sendBytes(new Blob([JSON.stringify({ kind: draft.kind, keep: draft.keep, sides: draft.sides.filter(p => p.tmp).map(p => ({ tmp: p.tmp, w: p.w, h: p.h, quad: p.quad, turn: p.turn, filter: p.filter })) })]));
-  native.temp('context');
+  const d = draft, put = (blob, name) => handOver(blob, () => draft === d ? native.temp(name) : native.begin());   // begin() empties what is left over
+  try {
+    for (const p of d.sides) if (!p.tmp && p.fresh !== false) { const n = 'side' + Date.now() + d.sides.indexOf(p); await put(p.src, n); p.tmp = n; }
+    if (draft === d) await put(new Blob([JSON.stringify({ kind: d.kind, keep: d.keep, sides: d.sides.filter(p => p.tmp).map(p => ({ tmp: p.tmp, w: p.w, h: p.h, quad: p.quad, turn: p.turn, filter: p.filter })) })]), 'context');
+  } catch (e) { console.warn('stash', e); }              // only a safety copy: the draft itself is not affected
 }
 async function recover() {
   const name = native && native.recovered();
@@ -264,24 +376,27 @@ async function recover() {
 
 // ---------- Corners ----------
 const handles = [...document.querySelectorAll('.h')];
-function startCrop(p, next, from) {
+async function startCrop(p, next, from) {
   if (crop) endCrop();
-  crop = { p, next, from, quad: p.quad.map(k => ({ ...k })), url: URL.createObjectURL(p.view || p.src) };
-  $('cropImg').src = crop.url; $('loupe').style.backgroundImage = `url(${crop.url})`;
+  if (!p.view) p.view = await busy(t('wOpen'), () => decode(p.src, 1000, c => smaller(c, 1000)));
+  if (!p.view) return;
+  crop = { p, next, from, quad: p.quad.map(k => ({ ...k })) };
+  const c = $('cropImg'); c.width = p.view.width; c.height = p.view.height; c.getContext('2d').drawImage(p.view, 0, 0); dropView(p);
   $('cropHint').textContent = t(p.found === false ? 'cornersLost' : 'cornersFound');
   drawCrop(); show('crop');
 }
-function endCrop() { if (!crop) return; URL.revokeObjectURL(crop.url); crop = null; $('cropImg').removeAttribute('src'); $('loupe').style.backgroundImage = ''; $('loupe').hidden = true; }
+function endCrop() { if (!crop) return; crop = null; free($('cropImg')); $('loupe').hidden = true; }
 function drawCrop() {
-  const q = crop.quad, d = 'M' + q.map(k => `${k.x * 100} ${k.y * 100}`).join('L') + 'Z';
+  const q = crop.quad, d = outline(q);
   $('cropEdge').setAttribute('d', d); $('cropDim').setAttribute('d', 'M0 0H100V100H0Z' + d);
   handles.forEach((h, i) => { h.style.left = q[i].x * 100 + '%'; h.style.top = q[i].y * 100 + '%'; });
 }
 function loupe(k) {
-  const l = $('loupe'), W = $('cropImg').clientWidth, H = $('cropImg').clientHeight, z = 2.5;
+  const l = $('loupe'), c = $('cropImg'), W = c.clientWidth, z = 2.5 * W / c.width;
   l.hidden = false; l.style.left = k.x < .5 ? W - 118 + 'px' : '6px';
-  l.style.backgroundSize = `${W * z}px ${H * z}px`;
-  l.style.backgroundPosition = `${52 - k.x * W * z}px ${52 - k.y * H * z}px`;
+  const v = $('loupeView'), x = v.getContext('2d');
+  x.fillStyle = '#1c1433'; x.fillRect(0, 0, v.width, v.height);
+  x.setTransform(z * 2, 0, 0, z * 2, v.width / 2 - k.x * c.width * z * 2, v.height / 2 - k.y * c.height * z * 2); x.drawImage(c, 0, 0); x.setTransform(1, 0, 0, 1, 0, 0);
 }
 const unit = n => Math.min(1, Math.max(0, n));
 handles.forEach((h, i) => {
@@ -312,12 +427,12 @@ $('cropOk').onclick = () => {
 };
 
 // ---------- Checking the photos ----------
-const LOOKS = () => [['original', t('original')], ['clean', t('clean')], ['bw', t('bw')]];
-const redo = (p, filter) => busy(t('wMake'), async () => { await render(p, filter, draft.kind); draft.changed = true; await stash(); drawEdit(); });
+const LOOKS = kind => [['original', t('original')], LIVE.includes(kind) ? ['clear', t('clean')] : ['clean', t('clean')], ['bw', t('bw')]];
+const redo = (p, filter) => busy(t('wMake'), async () => { await render(p, filter, draft.kind); draft.changed = true; stash(); drawEdit(); });
 function drawEdit() {
   const d = draft, p = d.sides[d.at], names = KINDS[d.kind].sides;
   $('pageImg').src = p.url; $('pageImg').alt = names[d.at] ? t(names[d.at]) : t('page', d.at + 1);
-  segment('look', LOOKS(), p.filter, f => redo(p, f));
+  segment('look', LOOKS(d.kind), p.filter, f => redo(p, f));
   $('strip').replaceChildren(...d.sides.map((g, i) => {
     const b = el('button', { onclick: () => { d.at = i; drawEdit(); } }, el('img', { src: g.thumb || g.url, alt: '' }));
     b.setAttribute('aria-label', names[i] ? t(names[i]) : t('page', i + 1)); b.setAttribute('aria-pressed', i === d.at);
@@ -344,19 +459,31 @@ function drawHome() {
   $('mineEmpty').hidden = Vault.locked || !!list.length;
   $('demo').hidden = !framed;
   const tile = (cls, ic, name, badge, act) => el('button', { className: 'tile ' + cls, onclick: act }, el('span', { className: 'headrow' }, icon(ic), ...(badge ? [say('em', badge)] : [])), say('b', name));
-  $('tiles').replaceChildren(...(Vault.locked ? [tile('new', 'lock', t('unlock'), '', () => unlocked())] : [
-    ...list.map(d => tile('k-' + d.kind, d.kind, d.name, d.expiry && daysLeft(d.expiry) <= 90 ? dateText(d.expiry) : '', () => openDoc(d))),
-    tile('new', 'plus', t('add'), '', async () => { const k = await chooseKind(); if (k) begin(k, true); })]));
+  const one = d => tile('k-' + d.kind, d.kind, d.name, d.expiry && daysLeft(d.expiry) <= 90 ? dateText(d.expiry) : '', () => openDoc(d));
+  const add = tile('new', 'plus', t('add'), '', async () => { const k = await chooseKind(); if (k) begin(k, true); });
+  const groups = groupsOf(list), grid = kids => el('div', { className: 'tiles' }, ...kids);
+  $('tiles').replaceChildren(...(Vault.locked ? [grid([tile('new', 'lock', t('unlock'), '', () => unlocked())])]
+    : groups.length < 2 ? [grid([...list.map(one), add])]
+    : [...groups.flatMap(g => [say('h3', groupName(g)), grid(list.filter(d => groupOf(d) === g).map(one))]), add]));
+  add.classList.toggle('wide', groups.length > 1);
 }
+// Sections: three built-in ones, chosen by the kind of document, and any the person names.
+const GROUPS = { id: 'gId', papers: 'gPapers', other: 'gOther' };
+const groupOf = d => d.group || (d.kind === 'paper' ? 'papers' : d.kind === 'other' ? 'other' : 'id');
+const groupName = g => (g in GROUPS) ? t(GROUPS[g]) : g;
+function groupsOf(list) { const used = new Set(list.map(groupOf)), own = [...used].filter(g => !(g in GROUPS)).sort((a, b) => a.localeCompare(b)); return [...Object.keys(GROUPS).filter(g => used.has(g)), ...own]; }
 const pwField = (id, label, auto) => field(id, label, { type: 'password', autocomplete: auto, required: true });
 /** Asks for the password until it is right. True when the documents are open. */
 async function unlocked() {
   if (!Vault.locked) return true;
   let error = '';
   for (;;) {
-    const a = dialog(say('h2', t('unlock')), ...(error ? [say('p', error, 'warn')] : []), pwField('pw', t('password'), 'current-password'), btn(t('open'), 'ok', 'main'), cancelBtn());
+    const a = dialog(say('h2', t('unlock')), ...(error ? [say('p', error, 'warn')] : []), pwField('pw', t('password'), 'current-password'), btn(t('open'), 'ok', 'main'),
+      ...(Vault.hasRecovery ? [el('button', { value: 'forgot', textContent: t('forgot'), formNoValidate: true, className: 'plain' })] : []), cancelBtn());
     $('pw').focus();
-    if (!(await a)) return false;
+    const how = await a;
+    if (!how) return false;
+    if (how === 'forgot') return withCode();
     const pw = $('pw').value; $('dlgForm').replaceChildren();
     const r = await busy(t('wOpen'), () => Vault.unlock(pw).then(() => 'ok', e => { if (e.message === 'wrong') return 'wrong'; throw fail(t('eStore')); }));
     if (r === 'ok') { if (screen === 'home') drawHome(); return true; }
@@ -364,10 +491,39 @@ async function unlocked() {
     error = t('wrong');
   }
 }
-async function newPassword(title, why) {
+/** Opens the documents with the recovery code, then asks for a new password. */
+async function withCode() {
   let error = '';
   for (;;) {
-    const a = await dialog(say('h2', title), say('p', why), say('p', t('forgetWarn'), 'warn'), ...(error ? [say('p', error, 'warn')] : []),
+    if (!(await dialog(say('h2', t('recTitle')), say('p', error || t('recAsk'), error ? 'warn' : ''), field('rc', t('recTitle'), { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, required: true, placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX' }), btn(t('open'), 'ok', 'main'), cancelBtn()))) return false;
+    const code = $('rc').value; $('dlgForm').replaceChildren();
+    const r = await busy(t('wOpen'), () => Vault.unlock(code).then(() => 'ok', e => { if (e.message === 'wrong') return 'wrong'; throw fail(t('eStore')); }));
+    if (!r) return false;
+    if (r === 'ok') break;
+    error = t('recWrong');
+  }
+  await setPw(t('change'));
+  if (screen === 'home') drawHome();
+  return true;
+}
+/** Asks for a new password, sets it and shows its recovery code. True when it was set. */
+async function setPw(title) {
+  const pw = await newPassword(title, t('protectWhy'));
+  if (!pw) return false;
+  const code = await busy(t('wSave'), () => Vault.setPassword(pw));
+  guard();
+  if (code) await showCode(code);
+  return !!code;
+}
+async function showCode(code) {
+  const file = () => new File([`${TEXT.app.join(' / ')}\nRecovery code: ${code}\n${today()}\n\n${TEXT.recWhy.join('\n\n')}\n`], 'liyawili-recovery-code.txt', { type: 'text/plain' });
+  const give = action => el('button', { type: 'button', textContent: t(action === 'save' ? 'toPhone' : 'share'), onclick: async () => { try { if (await deliver([file()], action) && !native && action === 'save') toast(t('ready')); } catch (e) { toast(e.say || t('eAny')); } } });
+  await dialog(say('h2', t('recTitle')), say('output', code, 'code'), say('p', t('recWhy')), el('div', { className: 'row' }, give('save'), ...(canShare() ? [give('share')] : [])), btn(t('recKept'), 'ok', 'main'));
+}
+async function newPassword(title, why, warn = t('forgetWarn')) {
+  let error = '';
+  for (;;) {
+    const a = await dialog(say('h2', title), say('p', why), say('p', warn, 'warn'), ...(error ? [say('p', error, 'warn')] : []),
       pwField('pw', t('passwordNew'), 'new-password'), pwField('pw2', t('passwordAgain'), 'new-password'), btn(t('setIt'), 'ok', 'main'), cancelBtn(t('notNow')));
     if (!a) return null;
     const pw = $('pw').value, same = pw === $('pw2').value; $('dlgForm').replaceChildren();
@@ -377,11 +533,16 @@ async function newPassword(title, why) {
 async function details(d) {
   const first = d.name || t(d.kind);
   for (;;) {
+    const pick = el('select', { id: 'dGroup' }), fresh = field('dNew', t('groupNew'), { type: 'text', maxLength: 30, autocomplete: 'off' });
+    for (const g of new Set([...Object.keys(GROUPS), ...groupsOf(Vault.docs)])) pick.append(el('option', { value: g, textContent: groupName(g) }));
+    pick.append(el('option', { value: '+', textContent: '+ ' + t('groupNew') })); pick.value = groupOf(d);
+    fresh.hidden = true; pick.onchange = () => { fresh.hidden = pick.value !== '+'; if (!fresh.hidden) $('dNew').focus(); };
     const a = await dialog(say('h2', t('saveTitle')), field('dName', t('name'), { type: 'text', value: first, maxLength: 60, autocomplete: 'off', required: true }),
-      field('dDate', t('expiry'), { type: 'date', value: d.expiry || '' }), btn(t('goSave'), 'ok', 'main'), cancelBtn());
+      field('dDate', t('expiry'), { type: 'date', value: d.expiry || '' }), el('label', { htmlFor: 'dGroup' }, say('span', t('group')), pick), fresh, btn(t('goSave'), 'ok', 'main'), cancelBtn());
     if (!a) return null;
-    const name = $('dName').value.trim(), expiry = $('dDate').value;
-    if (name) return { ...d, name, expiry };
+    const name = $('dName').value.trim(), expiry = $('dDate').value, typed = $('dNew').value.trim();
+    const group = pick.value !== '+' ? pick.value : Object.keys(GROUPS).find(g => groupName(g) === typed) || typed || groupOf(d);
+    if (name) return { ...d, name, expiry, group };
     toast(t('eName'));
   }
 }
@@ -395,9 +556,7 @@ async function store2() {
   draft.changed = false; stamp(); toast(t('saved'));
   if (!Vault.hasPassword && store.get('askedPw') !== '1') {
     store.set('askedPw', '1');
-    const pw = await newPassword(t('protect'), t('protectWhy'));
-    if (pw) await busy(t('wSave'), () => Vault.setPassword(pw));
-    guard();
+    await setPw(t('protect'));
   }
   return saved;
 }
@@ -439,7 +598,8 @@ $('docDel').onclick = async () => {
 // Locks after a minute in the background. Only documents with a password can be locked.
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (document.hidden) { hiddenAt = Date.now(); if (cam) show(cam.d.sides.length ? 'edit' : 'home'); return; }
+  applyTheme();
   if (hiddenAt && Date.now() - hiddenAt > 60000 && Vault.hasPassword) lock();
 });
 function lock() {
@@ -451,15 +611,36 @@ const guard = () => { if (native) native.secure(Vault.hasPassword); };   // hide
 
 // ---------- Export ----------
 function openExport(x) {
-  const K = KINDS[x.kind], fits = K.real && x.sides.every(p => Math.abs(Math.max(p.ow, p.oh) / Math.min(p.ow, p.oh) / (K.real[0] / K.real[1]) - 1) < .02);
-  out = { ...x, real: fits ? K.real : null, size: K.size === 'real' && !fits ? 'own' : K.size, own: 86, copies: 1, tone: 'original', format: 'pdf', cache: new Map() };
+  const K = KINDS[x.kind], known = K.real && x.sides.every(p => Math.abs(Math.max(p.ow, p.oh) / Math.min(p.ow, p.oh) / (K.real[0] / K.real[1]) - 1) < .02);
+  const paper = store.get('paper', 'a4');
+  out = { ...x, known: known ? K.real : null, size: K.size === 'real' && !known ? 'own' : K.size, own: 86, copies: 1, tone: 'original', format: 'pdf', };
+  setPaper(PAPERS[paper] ? paper : /^\d+x\d+$/.test(paper) ? paper : 'a4');
   $('own').value = out.own; $('mark').value = ''; $('fname').value = `${x.name}-${today()}`;
   show('export');
 }
+/** id: a name in PAPERS, or the person's own size as "120x200". */
+function setPaper(id) {
+  out.paperId = id; out.paper = PAPERS[id] || id.split('x').map(Number); store.set('paper', id);
+  // Real size is offered only where it fits, so that it is never quietly made smaller.
+  const [W, H] = out.paper, m = 2 * margin(W);
+  out.real = out.known && out.known[0] <= W - m && out.known[1] <= H - m ? out.known : null;
+  if (out.size === 'real' && !out.real) out.size = 'full';
+  $('own').max = W - m; out.own = Math.min(out.own, W - m); $('own').value = out.own;
+}
+const paperName = () => PAPERS[out.paperId] ? t('p_' + out.paperId) : out.paper.join(' × ') + ' mm';
+$('paperPick').onclick = async () => {
+  const row = (id, name, more) => el('button', { value: id, className: 'opt' }, say('b', name), say('small', more));
+  const id = await dialog(say('h2', t('paperTitle')), ...Object.keys(PAPERS).map(k => row(k, t('p_' + k), PAPERS[k].join(' × ') + ' mm · ' + t('d_' + k))), row('own', t('sizeOwn'), t('paperOwn')), cancelBtn());
+  if (!id || !out) return;
+  if (id !== 'own') { setPaper(id); return drawExport(); }
+  if (!(await dialog(say('h2', t('paperOwn')), field('pw1', t('width'), { type: 'number', inputMode: 'numeric', min: 90, max: 420, required: true, value: out.paper[0] }), field('ph1', t('height'), { type: 'number', inputMode: 'numeric', min: 90, max: 600, required: true, value: out.paper[1] }), btn(t('setSize'), 'ok', 'main'), cancelBtn()))) return;
+  setPaper(Math.round($('pw1').value) + 'x' + Math.round($('ph1').value)); drawExport();
+};
 const sheets = () => layout(out.sides.map(p => ({ w: p.ow, h: p.oh })), out);
 const canShare = () => !!native || (!framed && !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] })));
 let drawing = 0;
 async function drawExport() {
+  $('paperPick').replaceChildren(say('b', paperName()), say('small', PAPERS[out.paperId] ? out.paper.join(' × ') + ' mm · ' + t('d_' + out.paperId) : t('paperOwn')));
   segment('size', [...(out.real ? [['real', t('sizeReal')]] : []), ['quarter', t('sizeQuarter')], ['half', t('sizeHalf')], ['full', t('sizeFull')], ['own', t('sizeOwn')]], out.size, v => { out.size = v; drawExport(); });
   segment('tone', [['original', t('original')], ['bw', t('bw')]], out.tone, v => { out.tone = v; drawExport(); });
   segment('format', [['pdf', t('fPdf')], ['word', t('fWord')], ['photo', t('fPhoto')], ['sides', t('fSides')]], out.format, v => { out.format = v; drawExport(); });
@@ -469,13 +650,13 @@ async function drawExport() {
   $('xKeep').hidden = out.from !== 'edit' || out.saved;
   if (!ownOk()) return;
   const list = sheets(), n = ++drawing;
-  $('sheetCount').textContent = t('sheets', list.length);
-  const c = canvas(420, 594);
+  $('sheetCount').textContent = t('sheets', list.length, paperName());
+  const c = canvas(420, Math.round(420 * out.paper[1] / out.paper[0]));
   await paintSheet(c, list[0]);
   if (n !== drawing || !out) return free(c);        // a newer drawing has started
-  const v = $('preview'); v.width = 420; v.height = 594; v.getContext('2d').drawImage(c, 0, 0); free(c);
+  const v = $('preview'); v.width = c.width; v.height = c.height; v.getContext('2d').drawImage(c, 0, 0); free(c);
 }
-const ownOk = () => out.size !== 'own' || (out.own >= 20 && out.own <= 200);
+const ownOk = () => out.size !== 'own' || (out.own >= 20 && out.own <= +$('own').max);
 $('own').oninput = () => { out.own = +$('own').value; drawExport(); };
 $('fewer').onclick = () => { out.copies--; drawExport(); };
 $('moreC').onclick = () => { out.copies++; drawExport(); };
@@ -499,7 +680,7 @@ function paintSide(x, img, bx, by, w, h) {
   x.restore();
 }
 async function paintSheet(c, sheet) {
-  const x = c.getContext('2d'), k = c.width / 210, sides = out.sides;
+  const x = c.getContext('2d'), k = c.width / out.paper[0], sides = out.sides;
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
   for (const i of new Set(sheet.map(b => b.side))) await image(sides[i].out, img => { for (const b of sheet) if (b.side === i) paintSide(x, img, b.x * k, b.y * k, b.w * k, b.h * k); });
 }
@@ -511,7 +692,8 @@ async function sideJpeg(p) {
 async function pagesForFile() {
   const pics = [];
   for (const p of out.sides) pics.push(await bytes(await sideJpeg(p)));
-  return sheets().map(s => ({ w: 210 * MM, h: 297 * MM, images: s.map(b => ({ jpeg: pics[b.side], key: b.side, pw: out.sides[b.side].ow, ph: out.sides[b.side].oh, x: b.x * MM, y: (297 - b.y - b.h) * MM, w: b.w * MM, h: b.h * MM })) }));
+  const [W, H] = out.paper;
+  return sheets().map(s => ({ w: W * MM, h: H * MM, images: s.map(b => ({ jpeg: pics[b.side], key: b.side, pw: out.sides[b.side].ow, ph: out.sides[b.side].oh, x: b.x * MM, y: (H - b.y - b.h) * MM, w: b.w * MM, h: b.h * MM })) }));
 }
 const cleanName = (s, d) => s.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').trim() || d;
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -521,14 +703,14 @@ async function build(format) {
   if (format === 'word') return [f(makeDocx(await pagesForFile()), '.docx', DOCX)];
   const files = [];
   if (format === 'sides') for (const p of out.sides) files.push(await sideJpeg(p));
-  else for (const s of sheets()) { const c = canvas(Math.round(210 / 25.4 * DPI), Math.round(297 / 25.4 * DPI)); await paintSheet(c, s); files.push(await jpeg(c, .88)); free(c); }
+  else for (const s of sheets()) { const c = canvas(...out.paper.map(n => Math.round(n / 25.4 * DPI))); await paintSheet(c, s); files.push(await jpeg(c, .88)); free(c); }
   return files.map((b, i) => f(b, files.length > 1 ? `-${i + 1}.jpg` : '.jpg', 'image/jpeg'));
 }
 let downloads = null;
 if (framed && window.claude && window.claude.use) window.claude.use('downloads').then(d => { downloads = d; }).catch(() => {});
 /** Gives files to the person. True when they were handed over. */
 async function deliver(files, action) {
-  if (native) { native.fresh(); for (const f of files) { await sendBytes(f); if (!native.add(f.name, f.type)) throw new Error('space'); } native.run(action); return true; }
+  if (native) { await handLine; native.fresh(); for (const f of files) await handOver(f, () => native.add(f.name, f.type)); native.run(action); return true; }
   if (action === 'share') {
     try { await navigator.share({ files }); return true; } catch (e) { if (e.name !== 'AbortError') throw fail(t('eShare')); return false; }
   }
@@ -544,7 +726,8 @@ async function deliver(files, action) {
   return true;
 }
 async function printHere() {
-  const urls = [], pics = [];
+  const urls = [], pics = [], [W, H] = out.paper;
+  $('paperCss').textContent = `@page{size:${W}mm ${H}mm;margin:0}@media print{#paper div{width:${W}mm;height:${H - .1}mm}}`;
   for (const p of out.sides) { const u = URL.createObjectURL(await sideJpeg(p)); urls.push(u); pics.push(u); }
   $('paper').replaceChildren(...sheets().map(s => el('div', {}, ...s.map(b => { const m = el('img', { src: pics[b.side], alt: '' }); Object.assign(m.style, { left: b.x + 'mm', top: b.y + 'mm', width: b.w + 'mm', height: b.h + 'mm' }); return m; }))));
   await Promise.all([...$('paper').querySelectorAll('img')].map(m => m.decode()));
@@ -553,8 +736,8 @@ async function printHere() {
   return true;
 }
 async function send(action) {
-  if (!ownOk()) return toast(t('eWidth'));
-  const ok = await busy(t('wMake'), async () => action === 'print' ? native ? deliver(await build('pdf'), 'print') : printHere() : deliver(await build(out.format), action));
+  if (!ownOk()) return toast(t('eWidth', $('own').max));
+  const ok = await busy(t('wMake'), async () => action === 'print' ? native ? (native.paper(...out.paper), deliver(await build('pdf'), 'print')) : printHere() : deliver(await build(out.format), action));
   if (!ok || !out) return;
   if (action === 'save' && !native) { stamp(); toast(t('ready')); }
   if (out.from === 'edit' && !out.saved && !out.asked) {
@@ -649,18 +832,42 @@ $('pSave').onclick = () => busy(t('wMake'), () => deliver([pdfOut], 'save'));
 
 // ---------- Settings ----------
 function setLang(code) { store.set('lang', code); applyLang(code); document.title = t('app'); if (screen) { const s = screen; screen = ''; show(s); } }
+const night = matchMedia('(prefers-color-scheme:dark)');
+/** Auto follows the phone. */
+function applyTheme() {
+  const want = store.get('theme', 'auto'), root = document.documentElement;
+  if (want === 'auto' && framed && root.dataset.theme && !root.dataset.mine) return;       // the page around it has already chosen
+  root.dataset.theme = want !== 'auto' ? want : (native ? native.night() : night.matches) ? 'dark' : 'light'; root.dataset.mine = 1;
+}
+night.onchange = applyTheme;
+let policy;
+$('toPrivacy').onclick = () => busy(t('wOpen'), async () => {
+  await (policy = policy || new Promise((ok, no) => { const s = el('script', { src: 'privacy.js' }); s.onload = ok; s.onerror = () => { policy = null; s.remove(); no(fail(t('eAny'))); }; document.head.append(s); }));
+  show('privacy');
+});
+function drawPrivacy() {
+  const [intro, ...parts] = PRIVACY[lang];
+  $('policy').replaceChildren(say('p', intro), say('p', PRIVACY.date, 'note'), ...parts.flatMap(([h, ...ps]) => [say('h2', h), ...ps.map(x => say('p', x))]));
+}
 function drawSettings() {
   segment('langs', LANGS, lang, setLang);
   const on = Vault.hasPassword;
   $('pwState').textContent = t(on ? 'pwOn' : 'pwOff'); $('sSet').textContent = t(on ? 'change' : 'setIt');
   $('sLock').hidden = !on || Vault.locked; $('sOff').hidden = !on;
-  $('privacyText').textContent = t('privacyText');
+  $('sRec').hidden = !on; $('sRec').textContent = t(Vault.hasRecovery ? 'recNew' : 'recMake');
+  segment('themes', [['auto', t('thAuto')], ['light', t('thLight')], ['dark', t('thDark')]], store.get('theme', 'auto'), v => { store.set('theme', v); applyTheme(); drawSettings(); });
 }
 $('sSet').onclick = async () => {
   if (!(await unlocked())) return;
-  const pw = await newPassword(t(Vault.hasPassword ? 'change' : 'protect'), t('protectWhy'));
-  if (pw && await busy(t('wSave'), () => Vault.setPassword(pw).then(() => 1))) { stamp(); toast(t('saved')); }
-  guard(); drawSettings();
+  if (await setPw(t(Vault.hasPassword ? 'change' : 'protect'))) { stamp(); toast(t('saved')); }
+  drawSettings();
+};
+$('sRec').onclick = async () => {
+  Vault.lock();                                         // asks for the password again, as below
+  if (!(await unlocked())) return drawSettings();
+  const code = await busy(t('wSave'), () => Vault.newRecovery());
+  if (code) await showCode(code);
+  drawSettings();
 };
 $('sOff').onclick = async () => {
   // Asks again even when open, so that a borrowed phone can't be stripped of its password.
@@ -672,7 +879,7 @@ $('sLock').onclick = () => { lock(); show('home'); };
 $('sBackup').onclick = async () => {
   if (!(await unlocked())) return;
   if (!Vault.docs.length) return toast(t('nothing'));
-  const pw = await newPassword(t('backupPw'), t('backupWhy'));
+  const pw = await newPassword(t('backupPw'), t('backupWhy'), t(Vault.hasRecovery ? 'backupForget2' : 'backupForget'));
   if (pw) busy(t('wSave'), async () => deliver([new File([await Vault.backup(pw)], `liyawili-backup-${today()}.${framed ? 'zip' : 'liyawili'}`, { type: 'application/octet-stream' })], 'save'));
 };
 $('sRestore').onclick = async () => { if (await unlocked()) $('inBack').click(); };
@@ -685,7 +892,7 @@ $('inBack').onchange = async e => {
 };
 
 // ---------- Start ----------
-const draw = { home: drawHome, edit: drawEdit, doc: drawDoc, export: drawExport, pdf: drawPdf, settings: drawSettings };
+const draw = { cam: drawCam, privacy: drawPrivacy, home: drawHome, edit: drawEdit, doc: drawDoc, export: drawExport, pdf: drawPdf, settings: drawSettings };
 $('toSettings').onclick = () => show('settings');
 $('toQuick').onclick = async () => { const k = await chooseKind(); if (k) { store.set('lastKind', k); begin(k, false); } };
 $('toScan').onclick = () => { store.set('lastKind', 'paper'); begin('paper', false); };
@@ -695,6 +902,7 @@ if (!framed && !native && 'serviceWorker' in navigator && location.protocol !== 
   navigator.serviceWorker.register('sw.js').catch(console.error);
 }
 (async () => {
+  applyTheme();
   const code = store.get('lang', '');
   applyLang(code || 'si');
   try { await Vault.init(); } catch (e) { console.error(e); toast(t('eStore')); }

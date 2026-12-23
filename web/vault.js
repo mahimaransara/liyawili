@@ -2,7 +2,8 @@
 // Saved documents, always encrypted with AES-256-GCM.
 // One random key encrypts everything. With a password, that key is stored only wrapped by a key made from
 // the password (PBKDF2-SHA256). Without one, it is stored beside the data and the phone's own lock is the guard.
-//   meta   {v, key} or {v, salt, iter, iv, wrapped}     plain JSON, holds no document data
+//   meta   {v, key} or {v, salt, iter, wrapped, rec}     plain JSON, holds no document data
+//          rec {salt, iter, wrapped}: the same key wrapped a second time, by the recovery code
 //   index  the list of documents (names, dates, sizes)  encrypted
 //   x…     one picture each                              encrypted
 const Vault = (() => {
@@ -30,7 +31,7 @@ const Vault = (() => {
       if (!r.ok) throw new Error('read ' + id);
       return new Uint8Array(await r.arrayBuffer());
     },
-    async put(id, u) { await sendBytes(new Blob([u])); if (!native.keep(id)) throw new Error('write ' + id); },
+    put: (id, u) => handOver(new Blob([u]), () => native.keep(id)),
     async del(id) { native.drop(id); }
   } : {
     async get(id) { return await idb('readonly', s => s.get(id)) || null; },
@@ -50,13 +51,26 @@ const Vault = (() => {
     const base = await crypto.subtle.importKey('raw', enc.encode(pw.normalize('NFKC')), 'PBKDF2', false, ['deriveKey']);
     return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
-  async function wrap(raw, pw) {
+  async function wrap(raw, pw, iter = ITER) {
     const salt = rand(16);
-    return { v: 1, salt: b64(salt), iter: ITER, wrapped: b64(await seal(await fromPassword(pw, salt, ITER), 'key', raw)) };
+    return { v: 1, salt: b64(salt), iter, wrapped: b64(await seal(await fromPassword(pw, salt, iter), 'key', raw)) };
   }
+  // Recovery code: 20 random letters and digits, 100 bits. That can't be guessed, so few rounds are enough.
+  // 0, 1, I and O are left out because they are misread on paper.
+  const ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ', plainCode = s => s.toUpperCase().replace(/[^0-9A-Z]/g, '');
+  const newCode = () => [...rand(20)].map(b => ABC[b & 31]).join('').replace(/.{4}(?=.)/g, '$&-');
   async function unwrap(meta, pw) {
     const k = await fromPassword(pw, un64(meta.salt), Math.min(5e6, Math.max(1e5, meta.iter | 0)));
     try { return await unseal(k, 'key', un64(meta.wrapped)); } catch { throw new Error('wrong'); }
+  }
+
+  /** Opens with the password, or with the recovery code. */
+  async function unwrapAny(m, secret) {
+    try { return await unwrap(m, secret); } catch (e) {
+      const code = plainCode(secret);
+      if (!m.rec || code.length !== 20) throw e;
+      return unwrap(m.rec, code);
+    }
   }
 
   let meta = null, raw = null, key = null, docs = [];
@@ -82,21 +96,31 @@ const Vault = (() => {
     get docs() { return docs; },
     get locked() { return !!meta && !key; },
     get hasPassword() { return !!meta && !!meta.wrapped; },
+    get hasRecovery() { return !!meta && !!meta.rec; },
     async init() {
       const u = await disk.get('meta');
       if (!u) return;
       meta = JSON.parse(dec.decode(u));
       if (meta.key) await openWith(un64(meta.key));
     },
-    async unlock(pw) { await openWith(await unwrap(meta, pw)); },
+    async unlock(pw) { await openWith(await unwrapAny(meta, pw)); },
     lock() { if (this.hasPassword) { raw = key = null; docs = []; } },
+    /** Sets or, with null, removes the password. Returns the new recovery code; an older one stops working. */
     setPassword: pw => inLine(async () => {
       if (meta && !key) throw new Error('locked');
       const r = raw || rand(32);
-      await putMeta(pw ? await wrap(r, pw) : { v: 1, key: b64(r) });
+      const code = pw ? newCode() : null;
+      await putMeta(pw ? { ...await wrap(r, pw), rec: await wrap(r, plainCode(code), 100000) } : { v: 1, key: b64(r) });
       if (!key) { raw = r; key = await useKey(r); }
+      return code;
     }),
-    check: pw => unwrap(meta, pw).then(() => true, () => false),
+    /** A new recovery code for the same password. */
+    newRecovery: () => inLine(async () => {
+      if (!key) throw new Error('locked');
+      const code = newCode();
+      await putMeta({ ...meta, rec: await wrap(raw, plainCode(code), 100000) });
+      return code;
+    }),
     /** sides: [{blob, w, h}] or {id, w, h} for pictures that are already stored. */
     save: (doc, sides) => inLine(async () => {
       await ready();
@@ -126,7 +150,7 @@ const Vault = (() => {
     backup: pw => inLine(async () => {
       const ids = ['index', ...docs.flatMap(d => d.sides.map(s => s.id))], files = [], parts = [];
       for (const id of ids) { const u = await disk.get(id); files.push([id, u.length]); parts.push(new Blob([u])); }
-      const head = enc.encode(JSON.stringify({ meta: await wrap(raw, pw), files })), len = new Uint8Array(4);
+      const head = enc.encode(JSON.stringify({ meta: { ...await wrap(raw, pw), rec: meta.rec }, files })), len = new Uint8Array(4);
       new DataView(len.buffer).setUint32(0, head.length);
       return new Blob([MAGIC, len, head, ...parts], { type: 'application/octet-stream' });
     }),
@@ -137,7 +161,7 @@ const Vault = (() => {
       const n = new DataView((await bytes(m, m + 4)).buffer).getUint32(0);
       if (n > 5e6) throw new Error('notBackup');
       const head = JSON.parse(dec.decode(await bytes(m + 4, m + 4 + n)));
-      const k = await useKey(await unwrap(head.meta, pw)), at = {};
+      const k = await useKey(await unwrapAny(head.meta, pw)), at = {};
       let pos = m + 4 + n;
       for (const [id, size] of head.files) { at[id] = [pos, pos + size]; pos += size; }
       const list = JSON.parse(dec.decode(await unseal(k, 'index', await bytes(...at.index))));
@@ -151,7 +175,14 @@ const Vault = (() => {
   };
 })();
 
-/** Hands a blob to the Android app in base64 pieces. */
+/** Hands a blob to the Android app; place() then gives it its place there. One at a time, as they share one waiting file. */
+let handLine = Promise.resolve();
+function handOver(blob, place) {
+  const p = handLine.then(async () => { await sendBytes(blob); if (!place()) throw new Error('space'); });
+  handLine = p.catch(() => {});
+  return p;
+}
+/** The bytes go in base64 pieces. */
 async function sendBytes(blob) {
   const N = window.LiyawiliNative, step = 393216;      // a multiple of 3, so the pieces join cleanly
   if (!N.begin()) throw new Error('space');

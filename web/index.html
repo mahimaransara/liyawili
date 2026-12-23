@@ -7,6 +7,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#43298a">
 <link rel="stylesheet" href="style.css">
+<style id="paperCss"></style>
 </head>
 <body>
 <header id="bar" hidden>
@@ -26,7 +27,7 @@
   <div class="wallet">
     <h2 data-t="mine"></h2>
     <p id="mineEmpty" data-t="mineEmpty"></p>
-    <div id="tiles" class="tiles"></div>
+    <div id="tiles"></div>
   </div>
   <div class="tools">
     <button id="toQuick" class="lead"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span><b data-t="quick"></b><span data-t="quickSub"></span></span></button>
@@ -44,12 +45,20 @@
   <button class="main" id="editDone"></button>
 </section>
 
+<section id="v-cam" hidden>
+  <div class="camTop"><button id="camClose" data-l="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="camTitle"></h1><button id="camLight" data-l="light" hidden><svg viewBox="0 0 24 24"><path d="M13 3L6 13h5l-1 8 8-11h-6z"/></svg></button></div>
+  <div class="camBox"><video id="video" muted playsinline></video><svg preserveAspectRatio="none" viewBox="0 0 100 100" aria-hidden="true"><path id="camDim" fill-rule="evenodd"/><path id="camEdge"/></svg></div>
+  <p id="camHint" class="mid" role="status"></p>
+  <div class="camRow"><button id="camGal" data-t="galleryShort"></button><button id="camShot" data-l="shoot"></button><button id="camOther" data-t="cameraOther"></button></div>
+  <button id="camSkip" data-t="skip" hidden></button>
+</section>
+
 <section id="v-crop" hidden>
   <div id="cropBox">
-    <img id="cropImg" alt="">
+    <canvas id="cropImg"></canvas>
     <svg id="cropLine" preserveAspectRatio="none" viewBox="0 0 100 100" aria-hidden="true"><path id="cropDim" fill-rule="evenodd"/><path id="cropEdge"/></svg>
     <button class="h" data-l="corner1"></button><button class="h" data-l="corner2"></button><button class="h" data-l="corner3"></button><button class="h" data-l="corner4"></button>
-    <div id="loupe" hidden></div>
+    <div id="loupe" hidden><canvas id="loupeView" width="208" height="208"></canvas></div>
   </div>
   <p id="cropHint" class="mid"></p>
   <div class="row"><button id="cropAll" data-t="whole"></button><button class="main" id="cropOk" data-t="next"></button></div>
@@ -65,12 +74,14 @@
 </section>
 
 <section id="v-export" hidden>
-  <div class="sheet"><canvas id="preview" role="img" aria-label="A4"></canvas></div>
+  <div class="sheet"><canvas id="preview" role="img" data-l="paperTitle"></canvas></div>
   <p class="mid soft" id="sheetCount"></p>
+  <h2 data-t="paperTitle"></h2>
+  <button id="paperPick" class="opt drop"></button>
   <h2 data-t="exportTitle"></h2>
   <div class="seg wrap" id="size" role="group" data-l="exportTitle"></div>
   <div class="pair">
-    <label id="ownBox" for="own" hidden><span data-t="width"></span><input id="own" type="number" inputmode="decimal" min="20" max="200"></label>
+    <label id="ownBox" for="own" hidden><span data-t="width"></span><input id="own" type="number" inputmode="decimal" min="20" max="190"></label>
     <div><span data-t="copies"></span><div class="step"><button id="fewer" aria-label="-1">&minus;</button><output id="copies">1</output><button id="moreC" aria-label="+1">+</button></div></div>
   </div>
   <div class="seg" id="tone" role="group" data-l="look"></div>
@@ -101,15 +112,23 @@
 <section id="v-settings" hidden>
   <h2 data-t="language"></h2>
   <div class="seg" id="langs" role="group" data-l="language"></div>
+  <h2 data-t="theme"></h2>
+  <div class="seg" id="themes" role="group" data-l="theme"></div>
   <h2 data-t="safety"></h2>
   <p id="pwState"></p>
-  <div class="stack"><button id="sSet"></button><button id="sLock" data-t="lockNow"></button><button id="sOff" data-t="removePw"></button></div>
+  <div class="stack"><button id="sSet"></button><button id="sLock" data-t="lockNow"></button><button id="sRec"></button><button id="sOff" data-t="removePw"></button></div>
   <h2 data-t="backup"></h2>
   <p data-t="backupWhy"></p>
   <div class="row"><button id="sBackup" data-t="makeBackup"></button><button id="sRestore" data-t="restore"></button></div>
   <h2 data-t="privacy"></h2>
-  <p id="privacyText"></p>
-  <p class="note">ලියවිලි 2.0 · pdf.js (Mozilla, Apache 2.0)</p>
+  <p data-t="privacyShort"></p>
+  <button id="toPrivacy" data-t="policy"></button>
+  <p class="mid about">© 2026 MR digital<small>ලියවිලි 2.1 · <a href="https://github.com/mahimaransara/liyawili" target="_blank" rel="noopener">GitHub</a> · pdf.js (Mozilla, Apache 2.0)</small></p>
+</section>
+
+<section id="v-privacy" hidden>
+  <div id="policy" class="stack"></div>
+  <p><a href="https://github.com/mahimaransara/liyawili/blob/main/PRIVACY.md" target="_blank" rel="noopener">github.com/mahimaransara/liyawili</a></p>
 </section>
 </main>
 
