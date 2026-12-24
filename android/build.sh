@@ -8,7 +8,7 @@ WEB=$(realpath "$1") CODE=$2 NAME=$3 OUT=$(realpath -m "$4") B=$(mktemp -d)
 cd "$(dirname "$0")"
 trap 'rm -rf "$B"' EXIT
 mkdir -p "$B"/{gen,cls,dex,assets/www}
-(cd "$WEB" && cp -r index.html style.css app.js i18n.js files.js vault.js privacy.js worker.js vendor "$B/assets/www/")
+(cd "$WEB" && cp -r index.html style.css app.js i18n.js files.js vault.js privacy.js worker.js tools vendor "$B/assets/www/")
 aapt2 compile --dir res -o "$B/res.zip"
 aapt2 link -o "$B/app.apk" -I "$ANDROID_JAR" --manifest AndroidManifest.xml --java "$B/gen" -A "$B/assets" \
   --min-sdk-version 24 --target-sdk-version 36 --version-code "$CODE" --version-name "$NAME" "$B/res.zip"

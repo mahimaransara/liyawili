@@ -46,6 +46,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -56,7 +57,9 @@ import org.json.JSONObject;
 /** Shows the app's own pages from the APK, and does what a page cannot: camera, files, printing, sharing. */
 public class MainActivity extends Activity {
     private static final String HOST = "liyawili.localhost", START = "https://" + HOST + "/index.html";
-    private static final int PICK = 1, CAMERA = 2, SAVE_AS = 3;
+    private static final int PICK = 1, CAMERA = 2, SAVE_AS = 3, NOTIFY = 4;
+    /** Official pages named in the lists of what to take along (web/tools/info.js), and the app's own page. */
+    private static final List<String> SITES = Arrays.asList("github.com", "www.immigration.gov.lk", "drp.gov.lk", "np.gov.lk", "www.police.lk", "rgd.gov.lk", "stockholm.embassy.gov.lk");
     private static final int OLDEST_WEBVIEW = 88;
 
     private WebView web;
@@ -178,6 +181,7 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onRequestPermissionsResult(int request, String[] names, int[] answers) {
+        if (request != CAMERA) return;
         Runnable next = answers.length > 0 && answers[0] == PackageManager.PERMISSION_GRANTED ? withCamera : withoutCamera;
         withCamera = withoutCamera = null;
         if (next != null) next.run();
@@ -200,8 +204,9 @@ public class MainActivity extends Activity {
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
             Uri u = r.getUrl();
             if (HOST.equals(u.getHost())) return false;
-            // The app has no internet access itself: its one link, to its page on GitHub, opens in the browser.
-            if ("https".equals(u.getScheme()) && "github.com".equals(u.getHost())) try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { tell("nNoApp", ""); }
+            // The app has no internet access itself: its few links open in the browser. A phone number opens the dialler, which does not call by itself.
+            Intent i = "https".equals(u.getScheme()) && SITES.contains(u.getHost()) ? new Intent(Intent.ACTION_VIEW, u) : "tel".equals(u.getScheme()) ? new Intent(Intent.ACTION_DIAL, u) : null;
+            if (i != null) try { startActivity(i); } catch (ActivityNotFoundException e) { tell("nNoApp", ""); }
             return true;
         }
 
@@ -244,12 +249,14 @@ public class MainActivity extends Activity {
             answer(null);
             chooser = done;
             String[] accept = p.getAcceptTypes();
-            String want = accept != null && accept.length > 0 ? accept[0] : "";
-            String type = want.contains("pdf") ? "application/pdf" : want.contains("image") ? "image/*" : "*/*";
+            String want = accept != null ? Arrays.toString(accept) : "";
+            boolean pdf = want.contains("pdf"), image = want.contains("image");
+            String type = pdf && !image ? "application/pdf" : image && !pdf ? "image/*" : "*/*";
             // Android wants the camera permission for the camera app too, because the manifest names it.
             if (p.isCaptureEnabled()) { askCamera(MainActivity.this::openCameraApp, () -> { answer(null); tell("eCam", ""); }); return true; }
             photo = "context";          // no new photo, but the unfinished draft must survive a restart
             Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type);
+            if (pdf && image) i.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {"application/pdf", "image/*"});
             i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
             open(i, PICK);
             return true;
@@ -370,6 +377,23 @@ public class MainActivity extends Activity {
         /** Keeps documents out of screenshots and the recent-apps list. */
         @JavascriptInterface public void secure(boolean on) {
             runOnUiThread(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE); });
+        }
+
+        @JavascriptInterface public void remind(String list) { Remind.set(MainActivity.this, list); }
+        /** Android 13 and later: the person is asked once whether the app may show notifications. */
+        @JavascriptInterface public void askNotify() {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                runOnUiThread(() -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTIFY));
+        }
+
+        @JavascriptInterface public boolean bioReady() { return Finger.ready(MainActivity.this); }
+        @JavascriptInterface public boolean bioOn() { return Finger.on(MainActivity.this); }
+        @JavascriptInterface public void bioDrop() { Finger.drop(MainActivity.this); }
+        /** "save" seals the key under a fingerprint, "open" gives it back. The answer goes to fromBio in the page. */
+        @JavascriptInterface public void bio(String action, String key, String title, String cancel) {
+            runOnUiThread(() -> Finger.ask(MainActivity.this, action.equals("save"), key, title, cancel, (ok, k) -> {
+                if (web != null) web.evaluateJavascript("window.fromBio&&fromBio(" + ok + "," + JSONObject.quote(k) + ")", null);
+            }));
         }
 
         @JavascriptInterface public void fresh() { outbox.clear(); Files.freshDir(MainActivity.this, Files.SHARE); }

@@ -1,7 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The camera is the only permission. Without INTERNET, Android itself stops the app from sending anything out. -->
+<!-- There is no INTERNET permission, so Android itself stops the app from sending anything out. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.liyawili">
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Expiry reminders, also after the phone restarts; and fingerprint unlock. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -15,6 +19,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".Remind" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <provider android:name=".Files" android:authorities="app.liyawili.files" android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>

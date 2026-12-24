@@ -21,24 +21,35 @@ const KINDS = {
   passport: { real: [125, 88], sides: ['dataPage'], size: 'real' },
   card: { sides: ['front', 'behind'], size: 'own' },
   paper: { sides: [], size: 'full', look: 'clean' },
+  notes: { sides: [], size: 'full', look: 'clean' },
+  insurance: { sides: [], size: 'half', look: 'clean' },
+  revenue: { sides: [], size: 'half', look: 'clean' },
+  warranty: { sides: [], size: 'half', look: 'clean' },
   other: { sides: [], size: 'half' }
 };
-const CARDS = ['nic', 'licence', 'card'], LIVE = [...CARDS, 'passport'];
+const CARDS = ['nic', 'licence', 'card'], IDS = [...CARDS, 'passport'], LIVE = [...IDS, 'notes'];
 // A card fills most of a photo, so it needs fewer pixels of it than a full page does.
 const maxIn = kind => CARDS.includes(kind) ? (lite ? 1600 : 2000) : (lite ? 2000 : 2600);
-const ratioOf = kind => LIVE.includes(kind) ? (KINDS[kind].real ? KINDS[kind].real[0] / KINDS[kind].real[1] : 1.585) : 0;
+const SHEETS = ['paper', 'notes'];
+const ratioOf = kind => IDS.includes(kind) ? (KINDS[kind].real ? KINDS[kind].real[0] / KINDS[kind].real[1] : 1.585) : 0;
 // Width and height in mm, upright.
-const PAPERS = { a4: [210, 297], a5: [148, 210], a3: [297, 420], b5: [176, 250], letter: [216, 279], legal: [216, 356], f4: [210, 330] };
+const PAPERS = { a4: [210, 297], a5: [148, 210], a3: [297, 420], b5: [176, 250], letter: [216, 279], legal: [216, 356], f4: [210, 330], r4: [102, 152] };
 const ICON = {
   nic: 'M3 5h18v14H3zM6 16c0-4 6-4 6 0M9 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3M15 9h3M15 13h3',
   licence: 'M4 14l2-6h12l2 6v4H4zM4 14h16M7 18v2M17 18v2',
   passport: 'M5 3h14v18H5zM12 7a4 4 0 100 8 4 4 0 000-8M8 11h8M9 18h6',
   card: 'M3 6h18v12H3zM3 10h18', paper: 'M6 3h9l4 4v14H6zM9 11h7M9 15h7', other: 'M4 7h6l2 2h8v10H4z',
+  notes: 'M6 3h12v18H6zM6 3v18M10 8h5M10 12h5', insurance: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM9 12l2 2 4-4',
+  revenue: 'M12 3a9 9 0 100 18 9 9 0 000-18M8 14l1-4h6l1 4zM8 14v2M16 14v2', warranty: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
+  photo: 'M5 3h14v18H5zM12 7a2.5 2.5 0 100 5 2.5 2.5 0 000-5M8 18c0-5 8-5 8 0', join: 'M4 3h7v9H4zM13 12h7v9h-7zM14 5h4v4M10 19H6v-4',
+  sign: 'M3 18c4 0 5-12 8-12s-3 11 0 11 3-5 5-5 0 4 5 4M3 21h18', letter: 'M3 6h18v13H3zM3 7l9 7 9-7', cv: 'M5 3h14v18H5zM9 8a1.5 1.5 0 100 .1M13 7h3M13 10h3M8 14h8M8 17h8',
+  bill: 'M5 3h14v18l-3-2-4 2-4-2-3 2zM9 8h6M9 12h3M15 12h.1', lists: 'M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17M11 6h9M11 12h9M11 18h9', sos: 'M9 3h6v6h6v6h-6v6H9v-6H3V9h6z',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3', plus: 'M12 5v14M5 12h14'
 };
 const icon = k => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[k]); s.append(p); return s; };
 
 // ---------- State ----------
+let tool = null;       // the open extra screen, see openTool()
 let draft = null;      // photos being worked on: {kind, keep, doc, sides, at, asked}
 let crop = null, viewing = null, out = null, pdfFile = null, pdfOut = null, cancelled = false, cam = null;
 let target = store.get('target', '2000');
@@ -76,7 +87,7 @@ const confirm2 = (text, yes) => dialog(say('p', text), btn(yes, 'yes', 'bad'), c
 
 // ---------- Screens ----------
 const titles = { privacy: 'privacy', edit: 'edit', crop: 'corners', doc: 'mine', export: 'goExport', pdf: 'shrink', settings: 'settings' };
-const has = { cam: () => cam, edit: () => draft && draft.sides.length, crop: () => crop, doc: () => viewing, export: () => out };
+const has = { tool: () => tool, cam: () => cam, edit: () => draft && draft.sides.length, crop: () => crop, doc: () => viewing, export: () => out };
 let screen = '';
 function show(v) {
   if (has[v] && !has[v]()) v = 'home';
@@ -86,7 +97,7 @@ function show(v) {
   screen = v;
   for (const s of document.querySelectorAll('main>section')) s.hidden = s.id !== 'v-' + v;
   $('bar').hidden = v === 'home' || v === 'intro' || v === 'cam';
-  $('title').textContent = v === 'doc' ? viewing.doc.name : titles[v] ? t(titles[v]) : '';
+  $('title').textContent = v === 'doc' ? viewing.doc.name : v === 'tool' ? t(tool.title) : titles[v] ? t(titles[v]) : '';
   if (draw[v]) draw[v]();
   scrollTo(0, 0);
   // One spare history entry, so that the phone's back button comes to goBack() in a browser too.
@@ -100,6 +111,7 @@ function goBack() {
   if (screen === 'home' || screen === 'intro' || !screen) return false;
   if (screen === 'crop') { const to = crop.from; show(to); }
   else if (screen === 'cam') { if (draft.sides.length) show('edit'); else { endDraft(); show('home'); } }
+  else if (screen === 'tool') { if (!tool.back || !tool.back()) closeTool(); }
   else if (screen === 'privacy') show('settings');
   else if (screen === 'edit') leaveDraft();
   else if (screen === 'export') { const to = out.from; out = null; show(to); }
@@ -119,7 +131,7 @@ function endDraft() {
   draft = null; if (native) native.clearTemp();
 }
 function segment(id, options, value, pick) {
-  $(id).replaceChildren(...options.map(([v, label]) => {
+  (typeof id === 'string' ? $(id) : id).replaceChildren(...options.map(([v, label]) => {
     const b = el('button', { type: 'button', textContent: label, onclick: () => pick(v) });
     b.setAttribute('aria-pressed', v === value);
     return b;
@@ -167,14 +179,14 @@ let keys = 0;
 /** Looks at a photo on canvas c. The worker keeps the pixels, so straightening it needs no second decode. */
 async function look(c, x, kind) {
   const p = { w: c.width, h: c.height, turn: 0, key: ++keys, view: smaller(c, 1000) };
-  const { quad, sure } = await run({ job: 'find', key: p.key, ratio: ratioOf(kind), buf: x.getImageData(0, 0, p.w, p.h).data.buffer, w: p.w, h: p.h });
+  const { quad, sure } = await run({ job: 'find', key: p.key, ratio: kind === 'notes' ? 1.414 : ratioOf(kind), buf: x.getImageData(0, 0, p.w, p.h).data.buffer, w: p.w, h: p.h });
   p.found = !!quad;
   // Nothing found: a card starts from a card-shaped box, a page from nearly the whole photo.
   const m = .08, y = CARDS.includes(kind) ? Math.max(.05, (1 - (1 - 2 * m) * p.w / p.h / 1.585) / 2) : .06;
   p.quad = quad || [{ x: m, y }, { x: 1 - m, y }, { x: 1 - m, y: 1 - y }, { x: m, y: 1 - y }];
   // Sure only if the shape is right too. Then the corner screen is skipped.
-  const [w, h] = shape(p, p.quad), r = Math.max(w, h) / Math.min(w, h), want = ratioOf(kind) || (kind === 'paper' ? 1.414 : 0);
-  p.sure = sure && !!want && Math.abs(r / want - 1) < (kind === 'paper' ? .2 : .13);
+  const [w, h] = shape(p, p.quad), r = Math.max(w, h) / Math.min(w, h), want = ratioOf(kind) || (SHEETS.includes(kind) ? 1.414 : 0);
+  p.sure = sure && !!want && Math.abs(r / want - 1) < (SHEETS.includes(kind) ? .2 : .13);
   return p;
 }
 async function load(file, kind) {
@@ -189,7 +201,7 @@ async function render(p, filter, kind) {
   const q = p.quad.map((_, i) => p.quad[(i - p.turn + 4) % 4]);
   let [w, h] = shape(p, q);
   // Snap to the known shape only when the photo is close to it, so an old card is not stretched.
-  const real = KINDS[kind].real || (kind === 'paper' ? [297, 210] : null), r = Math.max(w, h) / Math.min(w, h), R = real && real[0] / real[1];
+  const real = KINDS[kind].real || (SHEETS.includes(kind) ? [297, 210] : null), r = Math.max(w, h) / Math.min(w, h), R = real && real[0] / real[1];
   const fits = real && Math.abs(r / R - 1) < .12;
   if (fits) { if (w > h) h = w / R; else w = h / R; }
   const small = CARDS.includes(kind), k = Math.min(1, (small ? CARD_OUT : MAX_OUT) / Math.max(w, h));
@@ -224,9 +236,9 @@ const chooseKind = () => dialog(say('h2', t('whichKind')), ...Object.keys(KINDS)
   const b = el('button', { value: k, className: 'kind' }, el('i', { className: 'k-' + k }), t(k)); return b;
 }), cancelBtn());
 
-async function begin(kind, keep) {
+async function begin(kind, keep, group) {
   endDraft();
-  draft = { kind, keep, doc: null, sides: [], at: 0, changed: false };
+  draft = { kind, keep, group, doc: null, sides: [], at: 0, changed: false };
   if (!(await addSide())) { if (draft && !draft.sides.length) endDraft(); }
 }
 async function addSide() {
@@ -242,7 +254,7 @@ async function addSide() {
 const put = (d, p) => busy(t('wMake'), async () => {
   const [w, h] = shape(p, p.quad);
   if (CARDS.includes(d.kind) && h > w) p.turn = 1;        // cards are laid sideways
-  await render(p, d.sides.length ? d.sides[d.sides.length - 1].filter : KINDS[d.kind].look || (LIVE.includes(d.kind) ? 'clear' : 'original'), d.kind);
+  await render(p, d.sides.length ? d.sides[d.sides.length - 1].filter : KINDS[d.kind].look || (IDS.includes(d.kind) ? 'clear' : 'original'), d.kind);
   if (draft !== d) { forget(p); return false; }
   dropView(p);
   d.sides.push(p); d.at = d.sides.length - 1; d.changed = true;
@@ -251,7 +263,7 @@ const put = (d, p) => busy(t('wMake'), async () => {
   return true;
 });
 const BLURRED = .32;
-const wantsMore = d => d.sides.length < KINDS[d.kind].sides.length;
+const wantsMore = d => d.kind === 'notes' || d.sides.length < KINDS[d.kind].sides.length;
 async function addPhotos(files) {
   const left = files.slice(), d = draft;
   const next = async () => {
@@ -261,7 +273,7 @@ async function addPhotos(files) {
       if (!(await put(d, p))) return;
       if (left.length) return next();
       show('edit');
-      if (wantsMore(d)) addSide();
+      if (wantsMore(d) && d.kind !== 'notes') addSide();
     };
     if (p.sure) go(); else startCrop(p, go, d.sides.length ? 'edit' : 'home');
   };
@@ -296,17 +308,24 @@ function stopCam() {
 }
 /** The frame to lay the card in, as parts of the picture. */
 function guide(kind) {
-  const v = $('video'), W = v.videoWidth || 3, H = v.videoHeight || 4, r = ratioOf(kind), w = Math.min(.9, .8 * H * r / W), h = w * W / r / H, x = (1 - w) / 2, y = (1 - h) / 2;
+  const v = $('video'), W = v.videoWidth || 3, H = v.videoHeight || 4, r = kind === 'notes' ? .707 : ratioOf(kind), w = Math.min(.9, (kind === 'notes' ? .9 : .8) * H * r / W), h = w * W / r / H, x = (1 - w) / 2, y = (1 - h) / 2;
   return [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
 }
 const outline = q => 'M' + q.map(k => `${k.x * 100} ${k.y * 100}`).join('L') + 'Z';
 function drawCam() {
   const names = KINDS[cam.d.kind].sides, n = cam.d.sides.length;
   $('camTitle').textContent = n < names.length ? t(names[n]) : t('page', n + 1);
-  $('camSkip').hidden = !(n > 0 && n < names.length);
+  const notes = cam.d.kind === 'notes';
+  $('camSkip').hidden = !(n > 0 && (notes || n < names.length)); $('camSkip').textContent = notes ? t('camDone', n) : t('skip');
   $('camDim').setAttribute('d', 'M0 0H100V100H0Z' + outline(guide(cam.d.kind))); camState(false);
 }
-function camState(found) { $('camEdge').classList.toggle('found', found); $('camHint').textContent = t(found ? 'camStill' : 'camFit'); }
+function camState(found) { $('camEdge').classList.toggle('found', found); $('camHint').textContent = t(found ? 'camStill' : cam && cam.d.kind === 'notes' ? 'camFitPage' : 'camFit'); }
+/** Brightness at a grid of spots, to see whether the picture has changed. */
+function spots(x, w, h) {
+  const d = x.getImageData(0, 0, w, h).data, o = [];
+  for (let j = 1; j < 12; j++) for (let i = 1; i < 12; i++) o.push(d[((h * j / 12 | 0) * w + (w * i / 12 | 0)) * 4 + 1]);
+  return o;
+}
 async function watch(c) {
   if (cam !== c) return;
   const v = $('video'), again = () => { if (cam === c) c.timer = setTimeout(watch, lite ? 260 : 130, c); };
@@ -314,8 +333,12 @@ async function watch(c) {
   const g = guide(c.d.kind), s = canvas(220, Math.round(220 * v.videoHeight / v.videoWidth)), x = s.getContext('2d', { willReadFrequently: true });
   x.drawImage(v, 0, 0, s.width, s.height);
   const r = await run({ job: 'live', buf: x.getImageData(0, 0, s.width, s.height).data.buffer, w: s.width, h: s.height, guide: g }).catch(() => null);
+  // For notes, a hand turning the page changes the picture a lot even if the edges never leave the frame.
+  const now = c.d.kind === 'notes' ? spots(x, s.width, s.height) : null;
   free(s);
   if (cam !== c || c.busy) return;
+  if (now && c.taken && now.reduce((a, b, i) => a + Math.abs(b - c.taken[i]), 0) / now.length > 14) c.armed = true;
+  if (now) c.now = now;
   const found = !!r && r.seen > .65;
   $('camEdge').setAttribute('d', outline(found ? r.quad : g)); camState(found);
   c.still = found && c.last && r.quad.every((k, i) => Math.hypot(k.x - c.last[i].x, k.y - c.last[i].y) < .02) ? c.still + 1 : 0;
@@ -340,8 +363,9 @@ async function snapNow() {
   });
   if (cam !== c) return;
   if (!p) { c.busy = false; return watch(c); }
-  const go = async () => { const ok = await put(c.d, p); if (ok) { if (wantsMore(c.d)) { if (cam === c) { Object.assign(c, { busy: false, armed: false, still: 0, away: 0, last: null }); drawCam(); watch(c); } else addSide(); } else show('edit'); } else if (cam === c) { c.busy = false; watch(c); } };
-  if (p.sure) go(); else startCrop(p, go, c.d.sides.length ? 'edit' : 'home');
+  const go = async () => { const ok = await put(c.d, p); if (ok) { if (wantsMore(c.d)) { if (cam === c) { Object.assign(c, { busy: false, armed: false, taken: c.now, still: 0, away: 0, last: null }); drawCam(); watch(c); } else addSide(); } else show('edit'); } else if (cam === c) { c.busy = false; watch(c); } };
+  // Pages of notes run on without a stop: where the live check saw the page is good enough, and can be corrected later.
+  if (p.sure || (c.d.kind === 'notes' && c.last && p.found)) go(); else startCrop(p, go, c.d.sides.length ? 'edit' : 'home');
 }
 $('camShot').onclick = snapNow;
 $('camSkip').onclick = () => show('edit');
@@ -356,7 +380,7 @@ async function stash() {
   const d = draft, put = (blob, name) => handOver(blob, () => draft === d ? native.temp(name) : native.begin());   // begin() empties what is left over
   try {
     for (const p of d.sides) if (!p.tmp && p.fresh !== false) { const n = 'side' + Date.now() + d.sides.indexOf(p); await put(p.src, n); p.tmp = n; }
-    if (draft === d) await put(new Blob([JSON.stringify({ kind: d.kind, keep: d.keep, sides: d.sides.filter(p => p.tmp).map(p => ({ tmp: p.tmp, w: p.w, h: p.h, quad: p.quad, turn: p.turn, filter: p.filter })) })]), 'context');
+    if (draft === d) await put(new Blob([JSON.stringify({ kind: d.kind, keep: d.keep, group: d.group, sides: d.sides.filter(p => p.tmp).map(p => ({ tmp: p.tmp, w: p.w, h: p.h, quad: p.quad, turn: p.turn, filter: p.filter })) })]), 'context');
   } catch (e) { console.warn('stash', e); }              // only a safety copy: the draft itself is not affected
 }
 async function recover() {
@@ -366,7 +390,7 @@ async function recover() {
   await busy(t('wOpen'), async () => {
     let c = { kind: store.get('lastKind', 'other'), keep: false, sides: [] };
     try { c = JSON.parse(await (await get('context')).text()); } catch {}
-    draft = { kind: c.kind, keep: c.keep, doc: null, sides: [], at: 0, changed: true };
+    draft = { kind: c.kind, keep: c.keep, group: c.group, doc: null, sides: [], at: 0, changed: true };
     for (const s of c.sides) { const p = { ...s, src: await get(s.tmp) }; await render(p, s.filter, c.kind); draft.sides.push(p); }
     if (name === 'context') { if (draft.sides.length) show('edit'); else endDraft(); return; }
     const photo = await get(name);
@@ -427,7 +451,7 @@ $('cropOk').onclick = () => {
 };
 
 // ---------- Checking the photos ----------
-const LOOKS = kind => [['original', t('original')], LIVE.includes(kind) ? ['clear', t('clean')] : ['clean', t('clean')], ['bw', t('bw')]];
+const LOOKS = kind => [['original', t('original')], IDS.includes(kind) ? ['clear', t('clean')] : ['clean', t('clean')], ['bw', t('bw')]];
 const redo = (p, filter) => busy(t('wMake'), async () => { await render(p, filter, draft.kind); draft.changed = true; stash(); drawEdit(); });
 function drawEdit() {
   const d = draft, p = d.sides[d.at], names = KINDS[d.kind].sides;
@@ -454,9 +478,25 @@ const DAY = 864e5;
 const today = () => { const d = new Date(); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 const daysLeft = s => Math.round((Date.parse(s) - Date.parse(today())) / DAY);
 function dateText(s) { const n = daysLeft(s); return n < 0 ? t('expired') : n <= 90 ? t('expiresIn', n) : t('expiresOn', s); }
+// What the extra screens keep in the vault (a signature, CV details…) is not a document on the home screen.
+const shown = () => Vault.docs.filter(d => !Vault.HIDDEN.includes(d.kind));
+let person = null;       // whose documents are shown: null for everyone's, '' for the phone owner's
+const backupDue = () => { const at = store.get('backupAt', ''), late = d => !d || (Date.parse(today()) - Date.parse(d)) / DAY > 30; return store.get('changed', '1') === '1' && late(at) && (Date.parse(today()) - Date.parse(store.get('backupLater', '2000-01-01'))) / DAY >= 14; };
+/** Tells the Android app the expiry dates, and nothing else about the documents, so that it can remind in time. */
+let told = '';
+function syncReminders() {
+  if (!native || Vault.locked) return;
+  const days = store.get('remind', '1') === '1' ? [...new Set(shown().map(d => d.expiry).filter(d => d && daysLeft(d) >= 0))].sort() : [];
+  const now = JSON.stringify({ days, title: t('app'), soon: t('remSoon', '{0}'), today: t('remToday') });
+  if (now !== told) { told = now; native.remind(now); }
+}
 function drawHome() {
-  const list = Vault.docs;
-  $('mineEmpty').hidden = Vault.locked || !!list.length;
+  const all = shown(), people = [...new Set(all.map(d => d.person || ''))], list = all.filter(d => person === null || (d.person || '') === person);
+  $('mineEmpty').hidden = Vault.locked || !!all.length;
+  $('people').hidden = Vault.locked || people.length < 2;
+  segment('people', [[null, t('everyone')], ...people.sort().map(p => [p, p || t('me')])], person, p => { person = p; drawHome(); });
+  $('noBackup').hidden = Vault.locked || !all.length || !backupDue();
+  syncReminders();
   $('demo').hidden = !framed;
   const tile = (cls, ic, name, badge, act) => el('button', { className: 'tile ' + cls, onclick: act }, el('span', { className: 'headrow' }, icon(ic), ...(badge ? [say('em', badge)] : [])), say('b', name));
   const one = d => tile('k-' + d.kind, d.kind, d.name, d.expiry && daysLeft(d.expiry) <= 90 ? dateText(d.expiry) : '', () => openDoc(d));
@@ -467,23 +507,39 @@ function drawHome() {
     : [...groups.flatMap(g => [say('h3', groupName(g)), grid(list.filter(d => groupOf(d) === g).map(one))]), add]));
   add.classList.toggle('wide', groups.length > 1);
 }
-// Sections: three built-in ones, chosen by the kind of document, and any the person names.
-const GROUPS = { id: 'gId', papers: 'gPapers', other: 'gOther' };
-const groupOf = d => d.group || (d.kind === 'paper' ? 'papers' : d.kind === 'other' ? 'other' : 'id');
+// Sections: some built-in ones, chosen by the kind of document, and any the person names.
+const GROUPS = { id: 'gId', vehicle: 'gVehicle', papers: 'gPapers', bills: 'gBills', notes: 'gNotes', other: 'gOther' };
+const GROUP_OF = { paper: 'papers', other: 'other', insurance: 'vehicle', revenue: 'vehicle', warranty: 'bills', notes: 'notes' };
+const groupOf = d => d.group || GROUP_OF[d.kind] || 'id';
 const groupName = g => (g in GROUPS) ? t(GROUPS[g]) : g;
 function groupsOf(list) { const used = new Set(list.map(groupOf)), own = [...used].filter(g => !(g in GROUPS)).sort((a, b) => a.localeCompare(b)); return [...Object.keys(GROUPS).filter(g => used.has(g)), ...own]; }
 const pwField = (id, label, auto) => field(id, label, { type: 'password', autocomplete: auto, required: true });
+// Fingerprint: Android keeps the vault's key sealed by a key of its own that works only after a fingerprint.
+let fingerDone = null;
+window.fromBio = (ok, key) => { const f = fingerDone; fingerDone = null; if (f) f(ok ? key || true : null); };
+const finger = (action, key = '') => new Promise(ok => { fingerDone = ok; native.bio(action, key, t(action === 'open' ? 'unlockFinger' : 'fingerSet'), t('cancel')); });
+async function byFinger() {
+  const key = await finger('open');
+  if (!key) return false;
+  const ok = await busy(t('wOpen'), () => Vault.openRaw(key).then(() => true, () => { native.bioDrop(); return false; }));
+  if (ok && screen === 'home') drawHome();
+  return !!ok;
+}
 /** Asks for the password until it is right. True when the documents are open. */
-async function unlocked() {
+async function unlocked(typed) {
   if (!Vault.locked) return true;
   let error = '';
+  const finger = !typed && native && native.bioOn();
+  if (finger && await byFinger()) return true;
   for (;;) {
     const a = dialog(say('h2', t('unlock')), ...(error ? [say('p', error, 'warn')] : []), pwField('pw', t('password'), 'current-password'), btn(t('open'), 'ok', 'main'),
+      ...(finger ? [el('button', { value: 'finger', textContent: t('fingerUse'), formNoValidate: true })] : []),
       ...(Vault.hasRecovery ? [el('button', { value: 'forgot', textContent: t('forgot'), formNoValidate: true, className: 'plain' })] : []), cancelBtn());
     $('pw').focus();
     const how = await a;
     if (!how) return false;
     if (how === 'forgot') return withCode();
+    if (how === 'finger') { if (await byFinger()) return true; continue; }
     const pw = $('pw').value; $('dlgForm').replaceChildren();
     const r = await busy(t('wOpen'), () => Vault.unlock(pw).then(() => 'ok', e => { if (e.message === 'wrong') return 'wrong'; throw fail(t('eStore')); }));
     if (r === 'ok') { if (screen === 'home') drawHome(); return true; }
@@ -531,29 +587,36 @@ async function newPassword(title, why, warn = t('forgetWarn')) {
   }
 }
 async function details(d) {
-  const first = d.name || t(d.kind);
+  const first = d.name || (d.kind === 'notes' && d.group ? `${d.group} ${today()}` : t(d.kind));
   for (;;) {
     const pick = el('select', { id: 'dGroup' }), fresh = field('dNew', t('groupNew'), { type: 'text', maxLength: 30, autocomplete: 'off' });
-    for (const g of new Set([...Object.keys(GROUPS), ...groupsOf(Vault.docs)])) pick.append(el('option', { value: g, textContent: groupName(g) }));
+    for (const g of new Set([...Object.keys(GROUPS), ...groupsOf(shown())])) pick.append(el('option', { value: g, textContent: groupName(g) }));
     pick.append(el('option', { value: '+', textContent: '+ ' + t('groupNew') })); pick.value = groupOf(d);
     fresh.hidden = true; pick.onchange = () => { fresh.hidden = pick.value !== '+'; if (!fresh.hidden) $('dNew').focus(); };
+    const who = el('select', { id: 'dWho' }), whoNew = field('dWhoNew', t('personNew'), { type: 'text', maxLength: 30, autocomplete: 'off', placeholder: t('personHint') });
+    for (const p of new Set(['', d.person || '', ...shown().map(x => x.person || '')])) who.append(el('option', { value: p, textContent: p || t('me') }));
+    who.append(el('option', { value: '+', textContent: '+ ' + t('personNew') })); who.value = d.person || person || '';
+    whoNew.hidden = true; who.onchange = () => { whoNew.hidden = who.value !== '+'; if (!whoNew.hidden) $('dWhoNew').focus(); };
     const a = await dialog(say('h2', t('saveTitle')), field('dName', t('name'), { type: 'text', value: first, maxLength: 60, autocomplete: 'off', required: true }),
-      field('dDate', t('expiry'), { type: 'date', value: d.expiry || '' }), el('label', { htmlFor: 'dGroup' }, say('span', t('group')), pick), fresh, btn(t('goSave'), 'ok', 'main'), cancelBtn());
+      field('dDate', t('expiry'), { type: 'date', value: d.expiry || '' }), el('label', { htmlFor: 'dGroup' }, say('span', t('group')), pick), fresh, el('label', { htmlFor: 'dWho' }, say('span', t('person')), who), whoNew, btn(t('goSave'), 'ok', 'main'), cancelBtn());
     if (!a) return null;
     const name = $('dName').value.trim(), expiry = $('dDate').value, typed = $('dNew').value.trim();
     const group = pick.value !== '+' ? pick.value : Object.keys(GROUPS).find(g => groupName(g) === typed) || typed || groupOf(d);
-    if (name) return { ...d, name, expiry, group };
+    const owner = who.value === '+' ? $('dWhoNew').value.trim() : who.value;
+    if (name) return { ...d, name, expiry, group, person: owner };
     toast(t('eName'));
   }
 }
 const packed = sides => sides.map(p => p.id ? { id: p.id, w: p.ow, h: p.oh } : { blob: p.out, w: p.ow, h: p.oh });
 /** Saves the draft. Returns the stored document, or nothing if the person stepped back. */
+const touched = () => store.set('changed', '1');       // since the last backup
 async function store2() {
-  const d = await details(draft.doc || { kind: draft.kind });
+  const d = await details(draft.doc || { kind: draft.kind, group: draft.group });
   if (!d || !(await unlocked())) return;
   const saved = await busy(t('wSave'), () => Vault.save(d, packed(draft.sides)));
   if (!saved) return;
-  draft.changed = false; stamp(); toast(t('saved'));
+  draft.changed = false; stamp(); toast(t('saved')); touched();
+  if (native && saved.expiry && store.get('remind', '1') === '1') native.askNotify();
   if (!Vault.hasPassword && store.get('askedPw') !== '1') {
     store.set('askedPw', '1');
     await setPw(t('protect'));
@@ -587,12 +650,12 @@ $('full').onclose = () => $('fullImg').removeAttribute('src');
 $('docExport').onclick = () => openExport({ kind: viewing.doc.kind, sides: viewing.sides, name: viewing.doc.name, from: 'doc' });
 $('docName').onclick = async () => {
   const d = await details(viewing.doc); if (!d) return;
-  const saved = await busy(t('wSave'), () => Vault.save(d, d.sides)); if (saved) { viewing.doc = saved; $('title').textContent = saved.name; drawDoc(); toast(t('saved')); }
+  const saved = await busy(t('wSave'), () => Vault.save(d, d.sides)); if (saved) { touched(); viewing.doc = saved; $('title').textContent = saved.name; drawDoc(); toast(t('saved')); }
 };
 $('docPhotos').onclick = () => { const v = viewing; viewing = null; draft = { kind: v.doc.kind, keep: true, doc: v.doc, sides: v.sides, at: 0, changed: false }; show('edit'); };
 $('docDel').onclick = async () => {
   if (!(await confirm2(t('askDelete', viewing.doc.name), t('remove')))) return;
-  await busy(t('wMake'), () => Vault.remove(viewing.doc.id)); closeDoc(); show('home');
+  await busy(t('wMake'), () => Vault.remove(viewing.doc.id)); touched(); closeDoc(); show('home');
 };
 
 // Locks after a minute in the background. Only documents with a password can be locked.
@@ -605,17 +668,18 @@ document.addEventListener('visibilitychange', () => {
 function lock() {
   Vault.lock();
   if (screen === 'doc' || (screen === 'export' && out.from === 'doc')) { if ($('dlg').open) $('dlg').close(''); if ($('full').open) $('full').close(); out = null; closeDoc(); show('home'); }
+  else if (tool && tool.secret) { if ($('dlg').open) $('dlg').close(''); out = null; closeTool(); }
   else if (screen === 'home') drawHome(); else if (screen === 'settings') drawSettings();
 }
 const guard = () => { if (native) native.secure(Vault.hasPassword); };   // hides the app in the recent-apps list
 
 // ---------- Export ----------
 function openExport(x) {
-  const K = KINDS[x.kind], known = K.real && x.sides.every(p => Math.abs(Math.max(p.ow, p.oh) / Math.min(p.ow, p.oh) / (K.real[0] / K.real[1]) - 1) < .02);
+  const K = KINDS[x.kind], known = x.real || K.real && x.sides.every(p => Math.abs(Math.max(p.ow, p.oh) / Math.min(p.ow, p.oh) / (K.real[0] / K.real[1]) - 1) < .02);
   const paper = store.get('paper', 'a4');
-  out = { ...x, known: known ? K.real : null, size: K.size === 'real' && !known ? 'own' : K.size, own: 86, copies: 1, tone: 'original', format: 'pdf', };
+  out = { ...x, known: x.real || (known ? K.real : null), size: x.size || (K.size === 'real' && !known ? 'own' : K.size), own: 86, copies: x.copies || 1, max: x.max || 12, tone: 'original', format: 'pdf', };
   setPaper(PAPERS[paper] ? paper : /^\d+x\d+$/.test(paper) ? paper : 'a4');
-  $('own').value = out.own; $('mark').value = ''; $('fname').value = `${x.name}-${today()}`;
+  $('own').value = out.own; $('mark').value = ''; $('markBox').hidden = !!x.noMark; $('fname').value = `${x.name}-${today()}`;
   show('export');
 }
 /** id: a name in PAPERS, or the person's own size as "120x200". */
@@ -645,9 +709,9 @@ async function drawExport() {
   segment('tone', [['original', t('original')], ['bw', t('bw')]], out.tone, v => { out.tone = v; drawExport(); });
   segment('format', [['pdf', t('fPdf')], ['word', t('fWord')], ['photo', t('fPhoto')], ['sides', t('fSides')]], out.format, v => { out.format = v; drawExport(); });
   $('ownBox').hidden = out.size !== 'own'; $('copies').textContent = out.copies;
-  $('fewer').disabled = out.copies < 2; $('moreC').disabled = out.copies > 11;
+  $('fewer').disabled = out.copies < 2; $('moreC').disabled = out.copies >= out.max;
   $('xPrint').hidden = framed; $('xShare').hidden = !canShare(); $('xSave').classList.toggle('main', framed);
-  $('xKeep').hidden = out.from !== 'edit' || out.saved;
+  $('xKeep').hidden = out.from === 'doc' || out.saved || out.noKeep;
   if (!ownOk()) return;
   const list = sheets(), n = ++drawing;
   $('sheetCount').textContent = t('sheets', list.length, paperName());
@@ -745,7 +809,14 @@ async function send(action) {
     if (await dialog(say('h2', t('askSave')), btn(t('yesSave'), 'yes', 'main'), cancelBtn(t('notNow'))) === 'yes') keepFromExport();
   }
 }
-async function keepFromExport() { if (await store2()) { out.saved = true; if (screen === 'export') drawExport(); } }
+async function keepFromExport() {
+  if (out.from === 'tool') {                  // pages made by an extra screen become a document like photos do
+    draft = { kind: out.kind, keep: false, doc: null, sides: out.sides, at: 0 };
+    const ok = await store2(); draft = null;
+    if (ok && out) { out.saved = true; drawExport(); }
+    return;
+  }
+  if (await store2()) { out.saved = true; if (screen === 'export') drawExport(); } }
 $('xPrint').onclick = () => send('print');
 $('xShare').onclick = () => send('share');
 $('xSave').onclick = () => send('save');
@@ -760,7 +831,7 @@ $('kb').value = store.get('kb', ''); $('kb').onchange = () => store.set('kb', $(
 function drawPdf() {
   $('pdfPick').querySelector('b').textContent = pdfFile ? pdfFile.name : t('pickPdf');
   $('pdfPick').querySelector('span').textContent = pdfFile ? t('pdfNow', sizeText(pdfFile.size)) : '';
-  segment('target', [['500', '500 KB'], ['1000', '1 MB'], ['2000', '2 MB'], ['other', t('sizeOwn')]], target, v => { target = v; store.set('target', v); drawPdf(); });
+  segment('target', [['200', '200 KB'], ['500', '500 KB'], ['1000', '1 MB'], ['2000', '2 MB'], ['other', t('sizeOwn')]], target, v => { target = v; store.set('target', v); drawPdf(); });
   $('kbBox').hidden = target !== 'other'; $('pdfDone').disabled = !pdfFile; $('pdfOut').hidden = !pdfOut; $('pShare').hidden = !canShare();
 }
 $('pdfPick').onclick = () => $('inPdf').click();
@@ -840,11 +911,14 @@ function applyTheme() {
   root.dataset.theme = want !== 'auto' ? want : (native ? native.night() : night.matches) ? 'dark' : 'light'; root.dataset.mine = 1;
 }
 night.onchange = applyTheme;
-let policy;
-$('toPrivacy').onclick = () => busy(t('wOpen'), async () => {
-  await (policy = policy || new Promise((ok, no) => { const s = el('script', { src: 'privacy.js' }); s.onload = ok; s.onerror = () => { policy = null; s.remove(); no(fail(t('eAny'))); }; document.head.append(s); }));
-  show('privacy');
-});
+const applyZoom = () => document.documentElement.style.setProperty('--z', store.get('zoom', '1'));
+$('sFinger').onclick = async () => {
+  if (native.bioOn()) { native.bioDrop(); return drawSettings(); }
+  Vault.lock();
+  if (await unlocked(true)) toast(t(await finger('save', Vault.rawKey()) ? 'fingerOk' : 'fingerNo'));
+  drawSettings();
+};
+$('toPrivacy').onclick = () => busy(t('wOpen'), async () => { await script('privacy.js'); show('privacy'); });
 function drawPrivacy() {
   const [intro, ...parts] = PRIVACY[lang];
   $('policy').replaceChildren(say('p', intro), say('p', PRIVACY.date, 'note'), ...parts.flatMap(([h, ...ps]) => [say('h2', h), ...ps.map(x => say('p', x))]));
@@ -854,6 +928,9 @@ function drawSettings() {
   const on = Vault.hasPassword;
   $('pwState').textContent = t(on ? 'pwOn' : 'pwOff'); $('sSet').textContent = t(on ? 'change' : 'setIt');
   $('sLock').hidden = !on || Vault.locked; $('sOff').hidden = !on;
+  segment('sizes', [['1', t('zNormal')], ['1.2', t('zBig')], ['1.4', t('zHuge')]], store.get('zoom', '1'), v => { store.set('zoom', v); applyZoom(); drawSettings(); });
+  $('remBox').hidden = !native; segment('remind', [['1', t('on')], ['0', t('off')]], store.get('remind', '1'), v => { store.set('remind', v); if (v === '1' && native) native.askNotify(); syncReminders(); drawSettings(); });
+  $('sFinger').hidden = !on || !native || !(native.bioReady() || native.bioOn()); if (!$('sFinger').hidden) $('sFinger').textContent = t(native.bioOn() ? 'fingerOff' : 'fingerSet');
   $('sRec').hidden = !on; $('sRec').textContent = t(Vault.hasRecovery ? 'recNew' : 'recMake');
   segment('themes', [['auto', t('thAuto')], ['light', t('thLight')], ['dark', t('thDark')]], store.get('theme', 'auto'), v => { store.set('theme', v); applyTheme(); drawSettings(); });
 }
@@ -864,7 +941,7 @@ $('sSet').onclick = async () => {
 };
 $('sRec').onclick = async () => {
   Vault.lock();                                         // asks for the password again, as below
-  if (!(await unlocked())) return drawSettings();
+  if (!(await unlocked(true))) return drawSettings();
   const code = await busy(t('wSave'), () => Vault.newRecovery());
   if (code) await showCode(code);
   drawSettings();
@@ -872,15 +949,21 @@ $('sRec').onclick = async () => {
 $('sOff').onclick = async () => {
   // Asks again even when open, so that a borrowed phone can't be stripped of its password.
   Vault.lock();
-  if (await unlocked() && await busy(t('wSave'), () => Vault.setPassword(null).then(() => 1))) toast(t('removed'));
+  if (await unlocked(true) && await busy(t('wSave'), () => Vault.setPassword(null).then(() => 1))) { toast(t('removed')); if (native) native.bioDrop(); }
   guard(); drawSettings();
 };
 $('sLock').onclick = () => { lock(); show('home'); };
-$('sBackup').onclick = async () => {
+const makeBackup = async () => {
   if (!(await unlocked())) return;
   if (!Vault.docs.length) return toast(t('nothing'));
   const pw = await newPassword(t('backupPw'), t('backupWhy'), t(Vault.hasRecovery ? 'backupForget2' : 'backupForget'));
-  if (pw) busy(t('wSave'), async () => deliver([new File([await Vault.backup(pw)], `liyawili-backup-${today()}.${framed ? 'zip' : 'liyawili'}`, { type: 'application/octet-stream' })], 'save'));
+  if (pw && await busy(t('wSave'), async () => deliver([new File([await Vault.backup(pw)], `liyawili-backup-${today()}.${framed ? 'zip' : 'liyawili'}`, { type: 'application/octet-stream' })], 'save'))) { store.set('backupAt', today()); store.set('changed', '0'); if (screen === 'home') drawHome(); }
+};
+$('sBackup').onclick = makeBackup;
+$('noBackup').onclick = async () => {
+  const a = await dialog(say('h2', t('noBackup')), say('p', t('backupWhy')), btn(t('makeBackup'), 'yes', 'main'), btn(t('notNow'), 'later', 'plain'));
+  if (a === 'yes') return makeBackup();
+  if (a) { store.set('backupLater', today()); drawHome(); }
 };
 $('sRestore').onclick = async () => { if (await unlocked()) $('inBack').click(); };
 $('inBack').onchange = async e => {
@@ -892,7 +975,40 @@ $('inBack').onchange = async e => {
 };
 
 // ---------- Start ----------
-const draw = { cam: drawCam, privacy: drawPrivacy, home: drawHome, edit: drawEdit, doc: drawDoc, export: drawExport, pdf: drawPdf, settings: drawSettings };
+// ---------- Extra screens ----------
+// Each is a file in tools/, loaded when first opened, with its own texts. It gets at the app through window.App.
+const TOOLS = { photo: 'photo', join: 'pages', sign: 'pages', letter: 'write', cv: 'write', bill: 'write', lists: 'info', sos: 'info' };
+const loaded = {};
+const script = src => loaded[src] = loaded[src] || new Promise((ok, no) => { const s = el('script', { src }); s.onload = ok; s.onerror = () => { delete loaded[src]; s.remove(); no(fail(t('eAny'))); }; document.head.append(s); });
+const openTool = async name => { if (await busy(t('wOpen'), () => script(`tools/${TOOLS[name]}.js`).then(() => true))) window.Tools[name](); };
+/** x: {title, draw(box), back(): true if it stayed, leave()} */
+function showTool(x) { if (tool && tool !== x && tool.leave) tool.leave(); tool = x; screen = ''; show('tool'); }
+function closeTool() { if (tool && tool.leave) tool.leave(); tool = null; show('home'); }
+function drawTool() { const b = $('v-tool'); b.replaceChildren(); tool.draw(b); }
+/** Lets the person choose files. Call it straight from a press. */
+function pickFiles(accept, many) {
+  return new Promise(ok => { const i = $('inAny'); i.accept = accept; i.multiple = !!many; i.onchange = () => { const f = [...i.files]; i.value = ''; ok(f); }; i.click(); });
+}
+const asSide = (blob, w, h) => ({ out: blob, src: blob, ow: w, oh: h, w, h, quad: FULL(), turn: 0, filter: 'original' });
+/** One hidden record of a kind: its data and pictures. */
+const record = kind => Vault.docs.find(d => d.kind === kind);
+async function keepRecord(kind, data, blob, w = 1, h = 1) {
+  const old = record(kind);
+  await Vault.save({ ...(old || { kind, name: kind }), data }, blob ? [{ blob, w, h }] : old ? old.sides : []);
+  touched();
+}
+window.Tools = {};
+window.App = { $, el, say, field, btn, cancelBtn, dialog, confirm2, busy, toast, stamp, fail, segment, store, native, framed, lite, canvas, free, jpeg, image, decode, bytes, deliver, canShare, today, unlocked, openExport, asSide, record, keepRecord, showTool, closeTool, drawTool, pickFiles, script, openPdf, drawPage, sizeText, cleanName, redraw: () => tool && show('tool') };
+async function startNotes() {
+  const old = [...new Set(shown().filter(d => d.kind === 'notes').map(groupOf))].filter(g => g !== 'notes');
+  const a = await dialog(say('h2', t('notes')), say('p', t('notesHow')), ...old.map(g => btn(g, 'g' + g)), field('subject', t('subject'), { type: 'text', maxLength: 30, autocomplete: 'off', placeholder: t('subjectHint') }), btn(t('next'), 'new', 'main'), cancelBtn());
+  if (a) begin('notes', true, a[0] === 'g' ? a.slice(1) : $('subject').value.trim() || undefined);
+}
+for (const [k, act] of [...Object.keys(TOOLS).map(k => [k, () => openTool(k)]), ['notes', startNotes]]) {
+  const b = el('button', { onclick: act }, icon(k), el('span', {})); b.lastChild.dataset.t = 'h_' + k; $('more').append(b);
+}
+
+const draw = { tool: drawTool, cam: drawCam, privacy: drawPrivacy, home: drawHome, edit: drawEdit, doc: drawDoc, export: drawExport, pdf: drawPdf, settings: drawSettings };
 $('toSettings').onclick = () => show('settings');
 $('toQuick').onclick = async () => { const k = await chooseKind(); if (k) { store.set('lastKind', k); begin(k, false); } };
 $('toScan').onclick = () => { store.set('lastKind', 'paper'); begin('paper', false); };
@@ -902,7 +1018,7 @@ if (!framed && !native && 'serviceWorker' in navigator && location.protocol !== 
   navigator.serviceWorker.register('sw.js').catch(console.error);
 }
 (async () => {
-  applyTheme();
+  applyTheme(); applyZoom();
   const code = store.get('lang', '');
   applyLang(code || 'si');
   try { await Vault.init(); } catch (e) { console.error(e); toast(t('eStore')); }

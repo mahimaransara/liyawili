@@ -92,7 +92,11 @@ const Vault = (() => {
     raw = r; key = await useKey(r); docs = [];
   }
 
+  // Records of the extra screens, one of each kind; not shown as documents.
+  const HIDDEN = ['sign', 'cv', 'me', 'sos'];
+
   return {
+    HIDDEN,
     get docs() { return docs; },
     get locked() { return !!meta && !key; },
     get hasPassword() { return !!meta && !!meta.wrapped; },
@@ -104,6 +108,9 @@ const Vault = (() => {
       if (meta.key) await openWith(un64(meta.key));
     },
     async unlock(pw) { await openWith(await unwrapAny(meta, pw)); },
+    // The bare key, only for sealing it behind a fingerprint.
+    rawKey: () => b64(raw),
+    async openRaw(k) { await openWith(un64(k)); },
     lock() { if (this.hasPassword) { raw = key = null; docs = []; } },
     /** Sets or, with null, removes the password. Returns the new recovery code; an older one stops working. */
     setPassword: pw => inLine(async () => {
@@ -165,12 +172,15 @@ const Vault = (() => {
       let pos = m + 4 + n;
       for (const [id, size] of head.files) { at[id] = [pos, pos + size]; pos += size; }
       const list = JSON.parse(dec.decode(await unseal(k, 'index', await bytes(...at.index))));
+      let count = 0;
       for (const d of list) {
-        const sides = [];
+        const hidden = HIDDEN.includes(d.kind), sides = [];
+        if (hidden && docs.some(x => x.kind === d.kind)) continue;        // what is here now stays
         for (const s of d.sides) sides.push({ blob: new Blob([await unseal(k, s.id, await bytes(...at[s.id]))]), w: s.w, h: s.h });
         await this.save({ ...d, id: null }, sides);
+        if (!hidden) count++;
       }
-      return list.length;
+      return count;
     }
   };
 })();

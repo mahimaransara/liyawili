@@ -26,14 +26,18 @@
   <div class="top"><h1 data-t="app"></h1><button id="toSettings" data-l="settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></div>
   <div class="wallet">
     <h2 data-t="mine"></h2>
+    <div class="chips" id="people" role="group" data-l="person" hidden></div>
     <p id="mineEmpty" data-t="mineEmpty"></p>
     <div id="tiles"></div>
+    <button id="noBackup" data-t="noBackup" hidden></button>
   </div>
   <div class="tools">
     <button id="toQuick" class="lead"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg><span><b data-t="quick"></b><span data-t="quickSub"></span></span></button>
     <button id="toScan"><svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M3 12h18"/></svg><span><b data-t="scan"></b><span data-t="scanSub"></span></span></button>
     <button id="toPdf"><svg viewBox="0 0 24 24"><path d="M4 4l6 6M10 5v5H5M20 20l-6-6M14 19v-5h5M20 4l-6 6M14 5v5h5M4 20l6-6M10 19v-5H5"/></svg><span><b data-t="shrink"></b><span data-t="shrinkSub"></span></span></button>
   </div>
+  <h2 class="moreHead" data-t="moreHead"></h2>
+  <div id="more"></div>
   <p id="demo" class="note" data-t="demo" hidden></p>
 </section>
 
@@ -85,7 +89,7 @@
     <div><span data-t="copies"></span><div class="step"><button id="fewer" aria-label="-1">&minus;</button><output id="copies">1</output><button id="moreC" aria-label="+1">+</button></div></div>
   </div>
   <div class="seg" id="tone" role="group" data-l="look"></div>
-  <label for="mark"><span data-t="mark"></span><input id="mark" type="text" maxlength="60" autocomplete="off" data-p="markHint"><small data-t="markWhy"></small></label>
+  <label for="mark" id="markBox"><span data-t="mark"></span><input id="mark" type="text" maxlength="60" autocomplete="off" data-p="markHint"><small data-t="markWhy"></small></label>
   <h2 data-t="format"></h2>
   <div class="seg wrap" id="format" role="group" data-l="format"></div>
   <label for="fname"><span data-t="fileName"></span><input id="fname" type="text" autocomplete="off" maxlength="80"></label>
@@ -114,17 +118,22 @@
   <div class="seg" id="langs" role="group" data-l="language"></div>
   <h2 data-t="theme"></h2>
   <div class="seg" id="themes" role="group" data-l="theme"></div>
+  <h2 data-t="textSize"></h2>
+  <div class="seg" id="sizes" role="group" data-l="textSize"></div>
+  <div id="remBox" class="stack"><h2 data-t="reminders"></h2><p data-t="remWhy"></p><div class="seg" id="remind" role="group" data-l="reminders"></div></div>
   <h2 data-t="safety"></h2>
   <p id="pwState"></p>
-  <div class="stack"><button id="sSet"></button><button id="sLock" data-t="lockNow"></button><button id="sRec"></button><button id="sOff" data-t="removePw"></button></div>
+  <div class="stack"><button id="sSet"></button><button id="sLock" data-t="lockNow"></button><button id="sFinger"></button><button id="sRec"></button><button id="sOff" data-t="removePw"></button></div>
   <h2 data-t="backup"></h2>
   <p data-t="backupWhy"></p>
   <div class="row"><button id="sBackup" data-t="makeBackup"></button><button id="sRestore" data-t="restore"></button></div>
   <h2 data-t="privacy"></h2>
   <p data-t="privacyShort"></p>
   <button id="toPrivacy" data-t="policy"></button>
-  <p class="mid about">© 2026 MR digital<small>ලියවිලි 2.1 · <a href="https://github.com/mahimaransara/liyawili" target="_blank" rel="noopener">GitHub</a> · pdf.js (Mozilla, Apache 2.0)</small></p>
+  <p class="mid about">© 2026 MR digital<small>ලියවිලි 2.2 · <a href="https://github.com/mahimaransara/liyawili" target="_blank" rel="noopener">GitHub</a> · pdf.js (Mozilla, Apache 2.0) · pdf-lib (MIT)</small></p>
 </section>
+
+<section id="v-tool" hidden></section>
 
 <section id="v-privacy" hidden>
   <div id="policy" class="stack"></div>
@@ -138,6 +147,7 @@
 <input id="inCam" type="file" accept="image/*" capture="environment" hidden>
 <input id="inGal" type="file" accept="image/*" hidden>
 <input id="inPdf" type="file" accept="application/pdf,.pdf" hidden>
+<input id="inAny" type="file" hidden>
 <input id="inBack" type="file" accept="*/*" hidden>
 <div id="busy" role="status" hidden><div><div class="scan" aria-hidden="true"><i></i></div><p id="busyText"></p><button id="stop" data-t="stop" hidden></button></div></div>
 <div id="stamp" aria-hidden="true" hidden><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="35" stroke-width="2"/><path d="M32 52l13 13 24-28" stroke-width="8"/></svg></div>

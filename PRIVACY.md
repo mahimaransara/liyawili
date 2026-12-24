@@ -1,6 +1,6 @@
 # ලියවිලි (Liyawili) privacy policy
 
-MR digital · 2026-12-23
+MR digital · 2026-12-24
 
 [සිංහල](#සිංහල) · [தமிழ்](#தமிழ்) · [English](#english)
 
@@ -14,19 +14,25 @@ MR digital · 2026-12-23
 
 ### ඇප් එක පාවිච්චි කරන දත්ත සහ ඒ ඇයි
 
-ඔයා ගන්න හෝ තෝරන photo සහ PDF: copy හදන්න, print කරන්න, save කරන්න. ඔයා දෙන නම, section එක, කල් ඉකුත් වෙන දවස: ලියවිලි හොයාගන්න. භාෂාව, පාට, කොළයේ size එක වගේ settings.
+ඔයා ගන්න හෝ තෝරන photo සහ PDF: copy හදන්න, print කරන්න, save කරන්න. ඔයා දෙන නම, section එක, කල් ඉකුත් වෙන දවස: ලියවිලි හොයාගන්න සහ දින මතක් කරන්න. ඔයා පුරවන ලියුම්, CV, බිල් සහ අත්සන: ඒ files හදන්න. හදිසි කාඩ් එකේ ලේ වර්ගය, රෝග, අසාත්මිකතා වගේ සෞඛ්‍ය විස්තර: හදිසියකදී පෙන්වන්න. භාෂාව, පාට, කොළයේ size එක වගේ settings.
 
 මේ හැම දෙයක්ම වෙන්නේ ෆෝන් එක ඇතුළේ, ඔයා ඉල්ලුවොත් විතරයි. මොනවා දානවද කියලා තීරණය කරන්නේ ඔයා. කිසිම දෙයක් දෙන එක අනිවාර්ය නෑ.
 
-### Camera එක
+### Permissions
 
-ඇප් එක ඉල්ලන එකම permission එක camera එක. පාවිච්චි වෙන්නේ ඔයා photo එකක් ගන්න screen එක ඇරලා තියෙද්දී විතරයි. Video හෝ sound record වෙන්නේ නෑ. ඉඩ දුන්නේ නැත්නම් gallery එකෙන් photo ගන්න පුළුවන්.
+Camera: පාවිච්චි වෙන්නේ ඔයා photo එකක් ගන්න screen එක ඇරලා තියෙද්දී විතරයි. Video හෝ sound record වෙන්නේ නෑ. ඉඩ දුන්නේ නැත්නම් gallery එකෙන් photo ගන්න පුළුවන්.
+
+Notifications: කල් ඉකුත් වෙන දින මතක් කරන්න විතරයි. ඒකට ඇප් එක දින ටික විතරක් encrypt නොකර ෆෝන් එකේ තියාගන්නවා. ලියවිල්ලේ නම ඒකේ නෑ. Settings වලින් නවත්තන්න පුළුවන්.
+
+ඇඟිලි සලකුණ: ඔයා ඒක දැම්මොත් විතරයි. සලකුණ බලන්නේ Android එකෙන්. ඒක ඇප් එකට ලැබෙන්නේ නෑ, හරිද වැරදිද කියලා විතරයි දැනගන්නේ.
 
 ### ආරක්ෂාව
 
 Save කරන ලියවිලි AES-256 වලින් encrypt වෙනවා. Password එකක් දැම්මොත් key එක lock වෙන්නේ password එකෙන් සහ recovery code එකෙන්. ඒ දෙකම අපිට එන්නේ නෑ. දෙකම නැති වුණොත් අපිටත් අරින්න බෑ.
 
 Password එකක් නැත්නම් key එකත් ෆෝන් එකේම තියෙන නිසා, ආරක්ෂාව ෆෝන් එකේ lock එක මත රඳා පවතිනවා. ඔයා පිටට ගන්න files (PDF, Word, photo) encrypt වෙලා නෑ. Backup file එක encrypt වෙලා.
+
+අත්සන, CV එක සහ හදිසි කාඩ් එකත් එහෙමම encrypt වෙනවා. ඒත් හදිසි කාඩ් එක password නැතුව පෙන්වන්න ඔයා තේරුවොත්, ඒකේ විස්තර encrypt නොවී තියෙනවා. බිලේ කඩේ නම සහ ලිපිනය, ලැයිස්තු වල ලකුණු settings එක්ක තියෙනවා, encrypt වෙන්නේ නෑ.
 
 ### කාටද දත්ත යන්නේ
 
@@ -68,19 +74,25 @@ Liyawili app ஐ உருவாக்குவது MR digital. உங்க�
 
 ### App பயன்படுத்தும் தரவுகள், ஏன்
 
-நீங்கள் எடுக்கும் அல்லது தேர்வு செய்யும் photo, PDF: நகல் உருவாக்க, print செய்ய, சேமிக்க. நீங்கள் கொடுக்கும் பெயர், பிரிவு, காலாவதி தேதி: ஆவணங்களைக் கண்டுபிடிக்க. மொழி, நிறம், தாளின் அளவு போன்ற அமைப்புகள்.
+நீங்கள் எடுக்கும் அல்லது தேர்வு செய்யும் photo, PDF: நகல் உருவாக்க, print செய்ய, சேமிக்க. நீங்கள் கொடுக்கும் பெயர், பிரிவு, காலாவதி தேதி: ஆவணங்களைக் கண்டுபிடிக்க, தேதிகளை நினைவூட்ட. நீங்கள் நிரப்பும் கடிதம், CV, பில், கையொப்பம்: அந்த files ஐ உருவாக்க. அவசர அட்டையின் இரத்த வகை, நோய், ஒவ்வாமை போன்ற சுகாதார விவரங்கள்: அவசரத்தில் காட்ட. மொழி, நிறம், தாளின் அளவு போன்ற அமைப்புகள்.
 
 இவை அனைத்தும் நீங்கள் கேட்கும்போது மட்டும், phone க்குள்ளேயே நடக்கின்றன. எதைச் சேர்ப்பது என்பதை நீங்களே முடிவு செய்கிறீர்கள். எதையும் கொடுப்பது கட்டாயமில்லை.
 
-### கேமரா
+### அனுமதிகள்
 
-App கேட்கும் ஒரே அனுமதி கேமரா. நீங்கள் photo எடுக்கும் திரை திறந்திருக்கும்போது மட்டுமே அது பயன்படுத்தப்படும். Video அல்லது ஒலி பதிவு செய்யப்படுவதில்லை. அனுமதிக்காவிட்டால் gallery இலிருந்து photo எடுக்கலாம்.
+கேமரா: நீங்கள் photo எடுக்கும் திரை திறந்திருக்கும்போது மட்டுமே அது பயன்படுத்தப்படும். Video அல்லது ஒலி பதிவு செய்யப்படுவதில்லை. அனுமதிக்காவிட்டால் gallery இலிருந்து photo எடுக்கலாம்.
+
+Notifications: காலாவதி தேதிகளை நினைவூட்ட மட்டுமே. அதற்காகத் தேதிகளை மட்டும் encrypt செய்யாமல் phone இல் வைக்கும். ஆவணத்தின் பெயர் அதில் இல்லை. Settings இல் நிறுத்தலாம்.
+
+கைரேகை: நீங்கள் இயக்கினால் மட்டுமே. கைரேகையைச் சரிபார்ப்பது Android. அது app க்குக் கிடைப்பதில்லை, சரியா தவறா என்பது மட்டுமே தெரியும்.
 
 ### பாதுகாப்பு
 
 சேமித்த ஆவணங்கள் AES-256 மூலம் encrypt செய்யப்படும். Password போட்டால் key, password மற்றும் recovery code ஆல் பூட்டப்படும். இரண்டும் எங்களுக்கு வருவதில்லை. இரண்டையும் இழந்தால் எங்களாலும் திறக்க முடியாது.
 
 Password இல்லையெனில் key உம் phone இலேயே இருப்பதால், பாதுகாப்பு phone lock ஐப் பொறுத்தது. நீங்கள் வெளியே எடுக்கும் files (PDF, Word, photo) encrypt செய்யப்படுவதில்லை. Backup file encrypt செய்யப்படும்.
+
+கையொப்பம், CV, அவசர அட்டையும் அவ்வாறே encrypt செய்யப்படும். ஆனால் அவசர அட்டையை password இல்லாமல் காட்ட நீங்கள் தேர்ந்தால், அதன் விவரங்கள் encrypt செய்யப்படாமல் இருக்கும். பில்லின் கடைப் பெயர், முகவரி, பட்டியல்களின் குறிகள் settings உடன் இருக்கும், encrypt செய்யப்படாது.
 
 ### தரவு யாருக்குச் செல்கிறது
 
@@ -122,19 +134,25 @@ We collect no personal data from you. The app has no server, account, ads or tra
 
 ### What the app uses, and why
 
-Photos and PDFs you take or choose: to make, print and save copies. The name, section and expiry date you enter: so that you can find a document. Settings such as language, appearance and paper size.
+Photos and PDFs you take or choose: to make, print and save copies. The name, section and expiry date you enter: so that you can find a document and be reminded in time. What you write in letters, a CV or a bill, and your signature: to make those files. Health details on the emergency card, such as blood group, illnesses and allergies: to show in an emergency. Settings such as language, appearance and paper size.
 
 All of this happens inside the phone, only when you ask for it. You decide what to put in, and nothing is compulsory.
 
-### Camera
+### Permissions
 
-The camera is the only permission the app asks for. It is used only while the screen for taking a photo is open. No video or sound is recorded. If you refuse, you can still choose photos from the gallery.
+Camera: used only while the screen for taking a photo is open. No video or sound is recorded. If you refuse, you can still choose photos from the gallery.
+
+Notifications: only to remind you of expiry dates. For this the app keeps the dates alone, unencrypted, on the phone, without the names of the documents. You can turn reminders off in Settings.
+
+Fingerprint: only if you turn it on. Android checks the fingerprint. The app never receives it, only whether it matched.
 
 ### Security
 
 Saved documents are encrypted with AES-256. If you set a password, the key is locked by that password and by a recovery code. Neither ever reaches us. If you lose both, we can't open the documents either.
 
 Without a password the key is kept on the phone too, so your safety depends on the phone's own lock. Files you take out of the app (PDF, Word, photo) are not encrypted. The backup file is.
+
+Your signature, CV and emergency card are encrypted in the same way. If you choose to show the emergency card without the password, its details are kept unencrypted. The shop name and address for bills, and the ticks in the lists, are kept with the settings and are not encrypted.
 
 ### Who receives data
 
